@@ -1,0 +1,33 @@
+{
+  "name": "@dayline/windows-agent",
+  "version": "1.0.0",
+  "description": "DAYLINE Windows Companion Agent",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "install:service": "node dist/installer/install-service.js",
+    "uninstall:service": "node dist/installer/uninstall-service.js",
+    "lint": "eslint src --ext .ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dayline/shared": "^1.0.0",
+    "axios": "^1.6.2",
+    "dotenv": "^16.3.1",
+    "node-machine-id": "^1.1.12",
+    "socket.io-client": "^4.7.2",
+    "systeminformation": "^5.22.12",
+    "winston": "^3.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.6",
+    "@types/node-machine-id": "^1.1.4",
+    "@typescript-eslint/eslint-plugin": "^6.17.0",
+    "@typescript-eslint/parser": "^6.17.0",
+    "eslint": "^8.56.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "dayline",
+  "version": "1.0.0",
+  "description": "Personal Productivity Dashboard & Windows Command Center",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend",
+    "windows-agent",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\"",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:agent": "npm run dev --workspace=windows-agent",
+    "build": "npm run build --workspaces",
+    "build:frontend": "npm run build --workspace=frontend",
+    "build:backend": "npm run build --workspace=backend",
+    "build:agent": "npm run build --workspace=windows-agent",
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "db:setup": "npm run db:setup --workspace=backend",
+    "db:seed": "npm run db:seed --workspace=backend",
+    "postinstall": "npm run prepare",
+    "prepare": "husky install"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "husky": "^9.0.11",
+    "typescript": "^5.3.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "packageManager": "npm@10.5.0"
+}
