@@ -150,12 +150,16 @@ io.on('connection', (socket: Socket) => {
   
   socket.on('focus:resume', async (data: { sessionId: string }) => {
     try {
+      const existingSession = await FocusSession.findOne({ _id: data.sessionId, userId: new mongoose.Types.ObjectId(userId), status: 'paused' });
+      if (!existingSession || !existingSession.pausedAt) return;
+      
+      const pausedDuration = Date.now() - new Date(existingSession.pausedAt).getTime();
       const session = await FocusSession.findOneAndUpdate(
         { _id: data.sessionId, userId: new mongoose.Types.ObjectId(userId), status: 'paused' },
         { 
           status: 'running', 
           pausedAt: null,
-          $inc: { totalPausedDuration: Date.now() - new Date((session as any).pausedAt).getTime() }
+          $inc: { totalPausedDuration: pausedDuration }
         },
         { new: true }
       );
@@ -170,12 +174,16 @@ io.on('connection', (socket: Socket) => {
   
   socket.on('focus:complete', async (data: { sessionId: string; notes?: string }) => {
     try {
+      const existingSession = await FocusSession.findOne({ _id: data.sessionId, userId: new mongoose.Types.ObjectId(userId), status: { $in: ['running', 'paused'] } });
+      if (!existingSession) return;
+      
+      const actualDuration = Math.floor((Date.now() - new Date(existingSession.startedAt).getTime() - existingSession.totalPausedDuration) / 60000);
       const session = await FocusSession.findOneAndUpdate(
         { _id: data.sessionId, userId: new mongoose.Types.ObjectId(userId), status: { $in: ['running', 'paused'] } },
         { 
           status: 'completed', 
           endedAt: new Date(),
-          actualDuration: Math.floor((Date.now() - new Date((session as any).startedAt).getTime() - (session as any).totalPausedDuration) / 60000),
+          actualDuration,
           notes: data.notes,
         },
         { new: true }

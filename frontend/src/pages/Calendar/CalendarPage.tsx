@@ -3,24 +3,24 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { 
-  Plus, ChevronLeft, ChevronRight, Today, Calendar as CalendarIcon,
-  Clock, MapPin, Bell, Trash2, Edit2, MoreVertical,
+  Plus, ChevronLeft, ChevronRight, Calendar as CalendarIcon,
+  Clock, MapPin, Trash2, Edit2, MoreVertical,
   Sun, Moon, Grid, List, X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '../../utils/cn';
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, addDays, isSameDay, isToday, isSameMonth, eachDayOfInterval, eachWeekOfInterval } from 'date-fns';
-import { toUserTimezone, formatTime, formatDate, formatMonthYear } from '../../utils/date';
-import { btn, btnPrimary, btnSecondary, btnGhost, btnSm, btnIcon, input, label, card, badge, badgePrimary, badgeSuccess, badgeWarning, badgeDanger, badgeNeutral, section, pageTitle, pageSubtitle, animateIn } from '../../components/ui/styles';
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addMonths, subMonths, addDays, isSameDay, isToday, isSameMonth, eachDayOfInterval } from 'date-fns';
+import { formatTime, formatDate, formatMonthYear } from '../../utils/date';
+import { btn, btnPrimary, btnSecondary, btnGhost, btnSm, btnIcon, card, badge, badgePrimary, section, pageTitle, pageSubtitle, animateIn } from '../../components/ui/styles';
 import { CalendarEvent } from '@dayline/shared';
 
 // Demo data
 const demoEvents: CalendarEvent[] = [
-  { id: '1', userId: '1', title: 'Team Standup', description: 'Daily sync', startTime: new Date(new Date().setHours(9, 0, 0, 0)), endTime: new Date(new Date().setHours(9, 30, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '2', userId: '1', title: 'Design Review', description: 'Review new dashboard mockups', startTime: new Date(new Date().setHours(11, 0, 0, 0)), endTime: new Date(new Date().setHours(12, 0, 0, 0)), allDay: false, color: '#48B88A', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '3', userId: '1', title: 'Lunch Break', startTime: new Date(new Date().setHours(13, 0, 0, 0)), endTime: new Date(new Date().setHours(14, 0, 0, 0)), allDay: false, color: '#E8A34D', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '4', userId: '1', title: 'Project Planning', startTime: new Date(new Date().setHours(14, 30, 0, 0)), endTime: new Date(new Date().setHours(16, 0, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '5', userId: '1', title: 'Weekend Trip', startTime: new Date(new Date().setDate(new Date().getDate() + 3)), endTime: new Date(new Date().setDate(new Date().getDate() + 5)), allDay: true, color: '#E36C78', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
+  { id: '1', userId: '1', title: 'Team Standup', description: 'Daily sync', startTime: new Date(new Date().setHours(9, 0, 0, 0)), endTime: new Date(new Date().setHours(9, 30, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
+  { id: '2', userId: '1', title: 'Design Review', description: 'Review new dashboard mockups', startTime: new Date(new Date().setHours(11, 0, 0, 0)), endTime: new Date(new Date().setHours(12, 0, 0, 0)), allDay: false, color: '#48B88A', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
+  { id: '3', userId: '1', title: 'Lunch Break', startTime: new Date(new Date().setHours(13, 0, 0, 0)), endTime: new Date(new Date().setHours(14, 0, 0, 0)), allDay: false, color: '#E8A34D', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
+  { id: '4', userId: '1', title: 'Project Planning', startTime: new Date(new Date().setHours(14, 30, 0, 0)), endTime: new Date(new Date().setHours(16, 0, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
+  { id: '5', userId: '1', title: 'Weekend Trip', startTime: new Date(new Date().setDate(new Date().getDate() + 3)), endTime: new Date(new Date().setDate(new Date().getDate() + 5)), allDay: true, color: '#E36C78', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
 ];
 
 const calendars = [
@@ -90,6 +90,7 @@ export function CalendarPage() {
       ...data,
       reminders: [],
       source: 'local',
+      isCancelled: false,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -164,7 +165,7 @@ export function CalendarPage() {
             </button>
           </div>
           <button onClick={goToToday} className={cn(btn, btnSecondary, btnSm)}>
-            <Today className="w-4 h-4" />
+            <CalendarIcon className="w-4 h-4" />
             Today
           </button>
           <button onClick={() => { reset(); setEditingEvent(null); setShowCreateModal(true); }} className={cn(btn, btnPrimary)}>
@@ -301,7 +302,7 @@ function MonthView({ currentDate, days, events, onDateClick, selectedDate, onNav
                 isTodayDate && !isSelected && 'bg-accent-primary/5 ring-1 ring-accent-primary/20',
                 'hover:bg-surface-secondary transition-colors'
               )}
-              aria-selected={isSelected}
+              aria-selected={!!isSelected}
               aria-label={format(day, 'EEEE, MMMM d, yyyy')}
             >
               <span className={cn(

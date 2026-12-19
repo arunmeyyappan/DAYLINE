@@ -140,7 +140,38 @@ export const createEventSchema = z.object({
   path: ['endTime'],
 });
 
-export const updateEventSchema = createEventSchema.partial();
+export const updateEventSchema = z.object({
+  title: z.string().min(1, 'Title is required').max(200).optional(),
+  description: z.string().max(5000).optional(),
+  location: z.string().max(500).optional(),
+  startTime: z.coerce.date().optional(),
+  endTime: z.coerce.date().optional(),
+  allDay: z.boolean().default(false).optional(),
+  calendarId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  reminders: z.array(z.object({
+    id: z.string(),
+    offsetMinutes: z.number().int(),
+    triggered: z.boolean().default(false),
+  })).default([]).optional(),
+  recurrence: z.object({
+    frequency: z.enum(['daily', 'weekly', 'monthly', 'yearly']),
+    interval: z.number().int().min(1).default(1),
+    daysOfWeek: z.array(z.number().int().min(0).max(6)).optional(),
+    dayOfMonth: z.number().int().min(1).max(31).optional(),
+    endDate: z.coerce.date().optional(),
+    occurrences: z.number().int().min(1).optional(),
+    rrule: z.string().optional(),
+  }).optional(),
+  attendees: z.array(z.object({
+    email: z.string().email(),
+    name: z.string().optional(),
+    status: z.enum(['needsAction', 'accepted', 'declined', 'tentative']).default('needsAction'),
+  })).optional(),
+}).refine(data => !data.startTime || !data.endTime || data.endTime > data.startTime, {
+  message: 'End time must be after start time',
+  path: ['endTime'],
+});
 
 export const eventFiltersSchema = z.object({
   calendarId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),

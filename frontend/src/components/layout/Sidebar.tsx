@@ -1,12 +1,12 @@
+import React, { useState } from 'react';
 import { cn } from '../../utils/cn';
 import { NavLink } from 'react-router-dom';
 import { 
   Home, CheckSquare, Calendar, Timer, Monitor, 
-  User, Settings, LogOut, ChevronLeft, Sun, Moon, Monitor as MonitorIcon,
+  User, Settings, LogOut, ChevronLeft, Sun, Moon,
   X 
 } from 'lucide-react';
 import { useThemeStore } from '../../stores/themeStore';
-import { useAuthStore } from '../../stores/authStore';
 import { User as UserType } from '@dayline/shared';
 
 interface NavItem {
@@ -43,7 +43,7 @@ export function Sidebar({
   onClose 
 }: SidebarProps) {
   const { theme, resolvedTheme, setTheme } = useThemeStore();
-  const [collapsed, setCollapsed] = React.useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   const isActive = (path: string) => {
     if (path === '/overview') return currentPath === '/overview';

@@ -4,10 +4,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { cn } from '../../utils/cn';
-import { btn, input, label, card, surfaceCard } from '../../components/ui/styles';
+import { btn, btnPrimary, input, label, card, surfaceCard } from '../../components/ui/styles';
 
 const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
@@ -18,7 +18,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { login } = useAuthStore();
+  const { login, error: authError, clearError } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -131,7 +131,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={isLoading}
-            className={cn(btn, btn.primary, 'w-full py-3', 'mt-2')}
+            className={cn(btn, btnPrimary, 'w-full py-3', 'mt-2')}
           >
             {isLoading ? (
               <>
@@ -142,6 +142,19 @@ export function LoginPage() {
               'Sign in'
             )}
           </button>
+
+          {/* API Error Display */}
+          {authError && (
+            <div 
+              className="mt-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm flex items-start gap-2" 
+              role="alert"
+              onClick={() => clearError()}
+              style={{ cursor: 'pointer' }}
+            >
+              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{authError}</span>
+            </div>
+          )}
         </form>
 
         {/* Register link */}

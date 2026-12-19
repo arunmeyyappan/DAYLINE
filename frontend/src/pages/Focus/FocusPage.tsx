@@ -1,14 +1,14 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Play, Pause, RotateCcw, Target, Sun, Moon, Zap,
   Settings, X, CheckCircle2, Clock, TrendingUp, BarChart2,
-  Volume2, VolumeX, SkipForward, SkipBack
+  Volume2, VolumeX
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { cn } from '../../utils/cn';
-import { formatDuration, formatDurationLong } from '../../utils/date';
-import { btn, btnPrimary, btnSecondary, btnGhost, btnIcon, btnSm, btnLg, card, badge, badgePrimary, badgeSuccess, badgeWarning, section, pageTitle, pageSubtitle, animateIn } from '../../components/ui/styles';
+import { format, formatDuration, formatDurationLong } from '../../utils/date';
+import { btn, btnPrimary, btnSecondary, btnGhost, btnIcon, btnSm, btnLg, card, badge, badgePrimary, badgeSuccess, badgeWarning, section, pageTitle, pageSubtitle, animateIn, label as labelClass, input as inputClass } from '../../components/ui/styles';
 import { FocusSessionType, FocusState, FocusSession } from '@dayline/shared';
 
 const SESSION_TYPES: { type: FocusSessionType; label: string; icon: React.ComponentType<{ className?: string }>; defaultDuration: number }[] = [
@@ -86,8 +86,6 @@ export function FocusPage() {
   const intervalRef = useRef<number | null>(null);
   const plannedEndTimeRef = useRef<number | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const oscillatorRef = useRef<OscillatorNode | null>(null);
-  const gainNodeRef = useRef<GainNode | null>(null);
 
   // Initialize from localStorage
   useEffect(() => {
@@ -144,7 +142,7 @@ export function FocusPage() {
     if (intervalRef.current) return;
     
     intervalRef.current = window.setInterval(() => {
-      setState(prev => {
+      setState((prev: FocusState) => {
         if (prev.status !== 'running') return prev;
         
         const now = Date.now();
@@ -152,11 +150,11 @@ export function FocusPage() {
         if (!endTime) return prev;
         
         const remaining = Math.max(0, endTime - now);
-        const elapsed = prev.plannedDuration * 60 * 1000 - remaining;
+        const elapsed = (prev.plannedDuration || 25) * 60 * 1000 - remaining;
         
         if (remaining <= 0) {
           completeSession();
-          return { ...prev, status: 'completed', remainingMs: 0, elapsedMs: prev.plannedDuration * 60 * 1000 };
+          return { ...prev, status: 'completed', remainingMs: 0, elapsedMs: (prev.plannedDuration || 25) * 60 * 1000 };
         }
         
         return { ...prev, remainingMs: remaining, elapsedMs: elapsed };
@@ -169,7 +167,7 @@ export function FocusPage() {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
-    setState(prev => ({ ...prev, status: 'paused' }));
+    setState((prev: FocusState) => ({ ...prev, status: 'paused' }));
   }, []);
 
   const resumeTimer = useCallback(() => {
@@ -179,7 +177,7 @@ export function FocusPage() {
     const remaining = state.remainingMs;
     plannedEndTimeRef.current = now + remaining;
     
-    setState(prev => ({ ...prev, status: 'running' }));
+    setState((prev: FocusState) => ({ ...prev, status: 'running' }));
     startTimer();
   }, [state.remainingMs, state.status, startTimer]);
 
@@ -190,7 +188,7 @@ export function FocusPage() {
     }
     plannedEndTimeRef.current = null;
     const duration = getCurrentDuration();
-    setState(prev => ({
+    setState((prev: FocusState) => ({
       ...prev,
       status: 'completed',
       remainingMs: duration * 60 * 1000,
@@ -217,7 +215,7 @@ export function FocusPage() {
     toast.success(`${sessionConfig?.label} completed!`, { icon: '✅' });
     
     // Update state
-    setState(prev => ({
+    setState((prev: FocusState) => ({
       ...prev,
       status: 'completed',
       remainingMs: 0,
@@ -251,7 +249,7 @@ export function FocusPage() {
     
     plannedEndTimeRef.current = endTime;
     
-    setState(prev => ({
+    setState((prev: FocusState) => ({
       ...prev,
       type,
       status: 'running',
@@ -285,8 +283,9 @@ export function FocusPage() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const progress = state.plannedDuration > 0 
-    ? 1 - (state.remainingMs / (state.plannedDuration * 60 * 1000))
+  const plannedDuration = state.plannedDuration || getCurrentDuration();
+  const progress = plannedDuration > 0 
+    ? 1 - (state.remainingMs / (plannedDuration * 60 * 1000))
     : 0;
 
   // Audio functions
@@ -332,7 +331,7 @@ export function FocusPage() {
     setTimeout(() => playTone(1318.51, 0.4), 300); // E6
   };
 
-  const playPauseSound = () => {
+  const _playPauseSound = () => {
     playTone(440, 0.1); // A4
   };
 
@@ -564,59 +563,59 @@ export function FocusPage() {
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label className={label}>Focus Duration (min)</label>
+                <label className={labelClass}>Focus Duration (min)</label>
                 <input
                   type="number"
                   min="1"
                   max="120"
                   value={settings.focusDuration}
                   onChange={e => setSettings(s => ({ ...s, focusDuration: Math.max(1, Math.min(120, parseInt(e.target.value) || 25)) }))}
-                  className={input}
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className={label}>Short Break (min)</label>
+                <label className={labelClass}>Short Break (min)</label>
                 <input
                   type="number"
                   min="1"
                   max="60"
                   value={settings.shortBreak}
                   onChange={e => setSettings(s => ({ ...s, shortBreak: Math.max(1, Math.min(60, parseInt(e.target.value) || 5)) }))}
-                  className={input}
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className={label}>Long Break (min)</label>
+                <label className={labelClass}>Long Break (min)</label>
                 <input
                   type="number"
                   min="1"
                   max="120"
                   value={settings.longBreak}
                   onChange={e => setSettings(s => ({ ...s, longBreak: Math.max(1, Math.min(120, parseInt(e.target.value) || 15)) }))}
-                  className={input}
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className={label}>Long Break Interval</label>
+                <label className={labelClass}>Long Break Interval</label>
                 <input
                   type="number"
                   min="2"
                   max="10"
                   value={settings.longBreakInterval}
                   onChange={e => setSettings(s => ({ ...s, longBreakInterval: Math.max(2, Math.min(10, parseInt(e.target.value) || 4)) }))}
-                  className={input}
+                  className={inputClass}
                 />
                 <p className="text-caption text-text-secondary mt-1">Focus sessions</p>
               </div>
               <div>
-                <label className={label}>Daily Goal (min)</label>
+                <label className={labelClass}>Daily Goal (min)</label>
                 <input
                   type="number"
                   min="15"
                   max="480"
                   value={settings.dailyGoalMinutes}
                   onChange={e => setSettings(s => ({ ...s, dailyGoalMinutes: Math.max(15, Math.min(480, parseInt(e.target.value) || 120)) }))}
-                  className={input}
+                  className={inputClass}
                 />
               </div>
             </div>
@@ -647,7 +646,7 @@ export function FocusPage() {
                 />
               </label>
               <div>
-                <label className={label}>Sound Volume</label>
+                <label className={labelClass}>Sound Volume</label>
                 <input
                   type="range"
                   min="0"
@@ -672,10 +671,10 @@ export function FocusPage() {
             exit={{ opacity: 0, y: 20 }}
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
-            <StatCard label="Today's Focus" value={formatDuration(demoStats.todayFocusMinutes)} icon={Target} color="accent-primary" progress={demoStats.todayFocusMinutes / demoStats.dailyGoalMinutes} target={`${demoStats.dailyGoalMinutes}min`} />
-            <StatCard label="Sessions Today" value={demoStats.todaySessions.toString()} icon={CheckCircle2} color="success" />
-            <StatCard label="Weekly Focus" value={formatDuration(demoStats.weeklyFocusMinutes)} icon={Clock} color="warning" />
-            <StatCard label="Current Streak" value={`${demoStats.currentStreak} days`} icon={TrendingUp} color="danger" />
+            <StatCard statLabel="Today's Focus" value={formatDuration(demoStats.todayFocusMinutes)} icon={Target} color="accent-primary" progress={demoStats.todayFocusMinutes / demoStats.dailyGoalMinutes} target={`${demoStats.dailyGoalMinutes}min`} />
+            <StatCard statLabel="Sessions Today" value={demoStats.todaySessions.toString()} icon={CheckCircle2} color="success" />
+            <StatCard statLabel="Weekly Focus" value={formatDuration(demoStats.weeklyFocusMinutes)} icon={Clock} color="warning" />
+            <StatCard statLabel="Current Streak" value={`${demoStats.currentStreak} days`} icon={TrendingUp} color="danger" />
             
             <div className="lg:col-span-4" style={{ gridColumn: 'span 4' }}>
               <div className={cn(card, 'p-6')}>
@@ -752,8 +751,8 @@ export function FocusPage() {
   );
 }
 
-function StatCard({ label, value, icon: Icon, color, progress, target }: { 
-  label: string; 
+function StatCard({ statLabel, value, icon: Icon, color, progress, target }: { 
+  statLabel: string; 
   value: string; 
   icon: React.ComponentType<{ className?: string }>;
   color: string;
@@ -769,7 +768,7 @@ function StatCard({ label, value, icon: Icon, color, progress, target }: {
         )}
       </div>
       <p className="text-display-sm font-bold text-text-primary mb-1">{value}</p>
-      <p className="text-caption text-text-secondary">{label}</p>
+      <p className="text-caption text-text-secondary">{statLabel}</p>
       {progress !== undefined && (
         <div className="h-1.5 bg-surface-secondary rounded-full overflow-hidden mt-3">
           <motion.div

@@ -15,13 +15,13 @@ import { Task, TaskPriority, TaskStatus, TaskCategory } from '@dayline/shared';
 
 // Demo data
 const demoTasks: Task[] = [
-  { id: '1', userId: '1', title: 'Review pull request #234', description: 'Check the new authentication flow', status: 'pending', priority: 'high', dueDate: new Date(), tags: ['work', 'review'], projectId: '1', order: 0, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '2', userId: '1', title: 'Write unit tests for auth module', description: 'Cover login, register, and password reset', status: 'in_progress', priority: 'medium', dueDate: new Date(), tags: ['work', 'testing'], projectId: '1', order: 1, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '3', userId: '1', title: 'Buy groceries', description: 'Milk, eggs, bread, fruits', status: 'pending', priority: 'low', dueDate: new Date(Date.now() + 86400000), tags: ['personal'], order: 2, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '4', userId: '1', title: 'Call dentist for appointment', description: 'Schedule cleaning for next month', status: 'pending', priority: 'urgent', dueDate: new Date(Date.now() - 3600000), tags: ['personal', 'health'], order: 3, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '5', userId: '1', title: 'Read chapter 5 of System Design', description: 'Scalability patterns', status: 'completed', priority: 'medium', dueDate: new Date(), completedAt: new Date(), tags: ['learning'], order: 4, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '6', userId: '1', title: 'Refactor dashboard components', description: 'Extract reusable widget components', status: 'pending', priority: 'medium', dueDate: new Date(Date.now() + 2 * 86400000), tags: ['work', 'frontend'], projectId: '2', order: 5, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '7', userId: '1', title: 'Setup monitoring alerts', description: 'Configure CPU and memory thresholds', status: 'pending', priority: 'high', dueDate: new Date(Date.now() + 3 * 86400000), tags: ['work', 'devops'], projectId: '2', order: 6, source: 'local', createdAt: new Date(), updatedAt: new Date() },
+  { id: '1', userId: '1', title: 'Review pull request #234', description: 'Check the new authentication flow', status: 'pending', priority: 'high', dueDate: new Date(), tags: ['work', 'review'], projectId: '1', order: 0, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '2', userId: '1', title: 'Write unit tests for auth module', description: 'Cover login, register, and password reset', status: 'in_progress', priority: 'medium', dueDate: new Date(), tags: ['work', 'testing'], projectId: '1', order: 1, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '3', userId: '1', title: 'Buy groceries', description: 'Milk, eggs, bread, fruits', status: 'pending', priority: 'low', dueDate: new Date(Date.now() + 86400000), tags: ['personal'], order: 2, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '4', userId: '1', title: 'Call dentist for appointment', description: 'Schedule cleaning for next month', status: 'pending', priority: 'urgent', dueDate: new Date(Date.now() - 3600000), tags: ['personal', 'health'], order: 3, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '5', userId: '1', title: 'Read chapter 5 of System Design', description: 'Scalability patterns', status: 'completed', priority: 'medium', dueDate: new Date(), completedAt: new Date(), tags: ['learning'], order: 4, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '6', userId: '1', title: 'Refactor dashboard components', description: 'Extract reusable widget components', status: 'pending', priority: 'medium', dueDate: new Date(Date.now() + 2 * 86400000), tags: ['work', 'frontend'], projectId: '2', order: 5, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '7', userId: '1', title: 'Setup monitoring alerts', description: 'Configure CPU and memory thresholds', status: 'pending', priority: 'high', dueDate: new Date(Date.now() + 3 * 86400000), tags: ['work', 'devops'], projectId: '2', order: 6, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
 ];
 
 const projects = [
@@ -123,6 +123,7 @@ export function TasksPage() {
       dueDate: data.dueDate,
       projectId: data.projectId,
       tags: data.tags,
+      reminders: [],
       order: Date.now(),
       source: 'local',
       createdAt: new Date(),

@@ -83,14 +83,14 @@ class SocketService {
         console.log('[Socket] Connected:', this.socket?.id);
         this.reconnectAttempts = 0;
         this.isConnecting = false;
-        this.emit('connected', undefined);
+        this.emitToListeners('connected', undefined);
         resolve();
       });
 
       this.socket.on('disconnect', (reason) => {
         console.log('[Socket] Disconnected:', reason);
         this.isConnecting = false;
-        this.emit('disconnected', { reason });
+        this.emitToListeners('disconnected', { reason });
       });
 
       this.socket.on('connect_error', (error) => {
@@ -99,7 +99,7 @@ class SocketService {
         this.reconnectAttempts++;
         
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-          this.emit('connection_failed', { error: error.message });
+          this.emitToListeners('connection_failed', { error: error.message });
           reject(new Error(`Connection failed after ${this.maxReconnectAttempts} attempts`));
         }
       });
@@ -111,7 +111,7 @@ class SocketService {
       this.socket.on('reconnect', (attemptNumber) => {
         console.log('[Socket] Reconnected after', attemptNumber, 'attempts');
         this.reconnectAttempts = 0;
-        this.emit('reconnected', { attemptNumber });
+        this.emitToListeners('reconnected', { attemptNumber });
       });
 
       // Set up event forwarding for all known events
@@ -157,7 +157,7 @@ class SocketService {
 
     events.forEach((event) => {
       this.socket?.on(event, (data) => {
-        this.emit(event, data);
+        this.emitToListeners(event, data);
       });
     });
   }
@@ -180,43 +180,43 @@ class SocketService {
   }
 
   // Client -> Server events
-  emit<K extends keyof ClientEventMap>(event: K, data: ClientEventMap[K]) {
+  emitToServer<K extends keyof ClientEventMap>(event: K, data: ClientEventMap[K]) {
     this.socket?.emit(event, data);
   }
 
   // Focus events
   startFocus(type: 'focus' | 'short_break' | 'long_break', taskId?: string, projectId?: string) {
-    this.emit('focus:start', { type, taskId, projectId });
+    this.emitToServer('focus:start', { type, taskId, projectId });
   }
 
   pauseFocus(sessionId: string) {
-    this.emit('focus:pause', { sessionId });
+    this.emitToServer('focus:pause', { sessionId });
   }
 
   resumeFocus(sessionId: string) {
-    this.emit('focus:resume', { sessionId });
+    this.emitToServer('focus:resume', { sessionId });
   }
 
   completeFocus(sessionId: string, notes?: string) {
-    this.emit('focus:complete', { sessionId, notes });
+    this.emitToServer('focus:complete', { sessionId, notes });
   }
 
   // PC Actions
   executePcAction(actionId: string, payload: Record<string, unknown>) {
-    this.emit('pc:action-execute', { actionId, payload });
+    this.emitToServer('pc:action-execute', { actionId, payload });
   }
 
   requestPcMetrics(deviceId: string) {
-    this.emit('pc:request-metrics', { deviceId });
+    this.emitToServer('pc:request-metrics', { deviceId });
   }
 
   // Subscriptions
   subscribe(channels: string[]) {
-    this.emit('subscribe', { channels });
+    this.emitToServer('subscribe', { channels });
   }
 
   unsubscribe(channels: string[]) {
-    this.emit('unsubscribe', { channels });
+    this.emitToServer('unsubscribe', { channels });
   }
 
   // Event listener management
@@ -231,7 +231,7 @@ class SocketService {
     this.listeners.get(event)?.delete(callback);
   }
 
-  private emit<K extends keyof EventMap>(event: K, data: EventMap[K] | undefined) {
+  private emitToListeners<K extends keyof EventMap>(event: K, data: EventMap[K] | undefined) {
     this.listeners.get(event)?.forEach((callback) => {
       try {
         callback(data as EventMap[K]);

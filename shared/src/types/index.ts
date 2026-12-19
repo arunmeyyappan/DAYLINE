@@ -248,6 +248,7 @@ export interface FocusState {
   sessionId?: string;
   type: FocusSessionType;
   status: FocusSessionStatus;
+  plannedDuration?: number; // minutes
   plannedEndTime?: Date; // Server timestamp for persistence
   remainingMs: number;
   elapsedMs: number;

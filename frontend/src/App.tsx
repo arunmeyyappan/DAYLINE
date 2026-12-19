@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from './stores/authStore';
 import { useThemeStore } from './stores/themeStore';
@@ -47,7 +47,7 @@ function AppRoutes() {
   return (
     <Routes>
       {/* Public routes */}
-      <Route element={<PublicRoute><LoginPage /></PublicRoute>}>
+      <Route element={<PublicRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
       </Route>
@@ -74,9 +74,9 @@ function App() {
   
   // Initialize theme on mount
   // Using a key to force re-render after theme initialization
-  const [themeReady, setThemeReady] = React.useState(false);
+  const [themeReady, setThemeReady] = useState(false);
   
-  React.useEffect(() => {
+  useEffect(() => {
     initialize();
     setThemeReady(true);
   }, [initialize]);

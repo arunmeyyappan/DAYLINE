@@ -51,10 +51,14 @@ export async function collectSystemMetrics(): Promise<SystemMetrics> {
     };
   });
 
+  const cpuData = cpu as any;
+  const batteryData = battery as any;
+  const osData = os as any;
+  
   return {
     timestamp: new Date(),
     cpu: {
-      usage: cpu.currentLoad,
+      usage: cpuData.currentLoad || 0,
       cores: cpu.cores,
       model: cpu.manufacturer + ' ' + cpu.brand,
       speed: cpu.speed,
@@ -82,11 +86,11 @@ export async function collectSystemMetrics(): Promise<SystemMetrics> {
       interfaces: networkStats,
     },
     battery: battery.hasBattery ? {
-      percentage: battery.percent,
-      charging: battery.isCharging,
-      timeRemaining: battery.timeRemaining === -1 ? undefined : battery.timeRemaining,
-      capacity: battery.capacity,
-      cycleCount: battery.cycleCount,
+      percentage: batteryData.percent || 0,
+      charging: batteryData.isCharging || false,
+      timeRemaining: batteryData.timeRemaining === -1 ? undefined : batteryData.timeRemaining,
+      capacity: batteryData.capacity || 0,
+      cycleCount: batteryData.cycleCount || 0,
     } : undefined,
     os: {
       platform: os.platform,
@@ -94,7 +98,7 @@ export async function collectSystemMetrics(): Promise<SystemMetrics> {
       release: os.release,
       kernel: os.kernel,
       arch: os.arch,
-      uptime: os.uptime,
+      uptime: osData.uptime || 0,
       hostname: os.hostname,
     },
     processes: {

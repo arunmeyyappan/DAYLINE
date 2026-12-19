@@ -1,6 +1,9 @@
 import { format, formatDistanceToNow, isToday, isTomorrow, isYesterday, parseISO, startOfDay, endOfDay, isSameDay, differenceInMinutes, differenceInHours, differenceInDays, addMinutes, isBefore, isAfter } from 'date-fns';
 import { utcToZonedTime, formatInTimeZone } from 'date-fns-tz';
 
+// Re-export date-fns format for direct use
+export { format } from 'date-fns';
+
 const USER_TIMEZONE = typeof window !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
 
 export function getUserTimezone(): string {

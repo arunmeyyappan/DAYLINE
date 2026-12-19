@@ -4,10 +4,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
-import { Mail, Lock, User, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { cn } from '../../utils/cn';
-import { btn, input, label, card } from '../../components/ui/styles';
+import { btn, btnPrimary, input, label, card } from '../../components/ui/styles';
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
@@ -23,7 +23,7 @@ type RegisterForm = z.infer<typeof registerSchema>;
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const { register: registerUser } = useAuthStore();
+  const { register: registerUser, error: authError, clearError } = useAuthStore();
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -201,7 +201,7 @@ export function RegisterPage() {
           <button
             type="submit"
             disabled={isLoading}
-            className={cn(btn, btn.primary, 'w-full py-3', 'mt-2')}
+            className={cn(btn, btnPrimary, 'w-full py-3', 'mt-2')}
           >
             {isLoading ? (
               <>
@@ -212,6 +212,19 @@ export function RegisterPage() {
               'Create account'
             )}
           </button>
+
+          {/* API Error Display */}
+          {authError && (
+            <div 
+              className="mt-4 p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger text-sm flex items-start gap-2" 
+              role="alert"
+              onClick={() => clearError()}
+              style={{ cursor: 'pointer' }}
+            >
+              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{authError}</span>
+            </div>
+          )}
         </form>
 
         {/* Login link */}

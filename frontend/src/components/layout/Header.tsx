@@ -1,9 +1,8 @@
+import React, { useState, useEffect } from 'react';
 import { cn } from '../../utils/cn';
 import { Menu, Bell, Sun, Moon, Monitor, User, LogOut, Settings, ChevronDown } from 'lucide-react';
 import { useThemeStore } from '../../stores/themeStore';
-import { useAuthStore } from '../../stores/authStore';
 import { format } from 'date-fns';
-import { toUserTimezone } from '../../utils/date';
 import { User as UserType } from '@dayline/shared';
 
 interface HeaderProps {
@@ -14,20 +13,20 @@ interface HeaderProps {
 }
 
 export function Header({ title, onMenuClick, user, onLogout }: HeaderProps) {
-  const { theme, resolvedTheme, setTheme, toggleTheme } = useThemeStore();
-  const [showUserMenu, setShowUserMenu] = React.useState(false);
-  const [showThemeMenu, setShowThemeMenu] = React.useState(false);
-  const [currentTime, setCurrentTime] = React.useState(() => toUserTimezone(new Date()));
+  const { theme, resolvedTheme, setTheme } = useThemeStore();
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
 
   // Update time every second
-  React.useEffect(() => {
+  useEffect(() => {
     const interval = setInterval(() => {
-      setCurrentTime(toUserTimezone(new Date()));
+      setCurrentTime(new Date());
     }, 1000);
     return () => clearInterval(interval);
   }, []);
 
-  React.useEffect(() => {
+  useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
       if (!target.closest('[data-user-menu]') && !target.closest('[data-theme-menu]')) {

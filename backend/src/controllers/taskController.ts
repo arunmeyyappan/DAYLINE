@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Task, Project } from '../models';
+import { Task as TaskModel, Project } from '../models';
 import { AppError } from '../middleware/errorHandler';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { createTaskSchema, updateTaskSchema, taskFiltersSchema } from '../utils/validationSchemas';
@@ -85,8 +85,8 @@ export const getTasks = async (req: AuthenticatedRequest, res: Response): Promis
   const skip = (page - 1) * limit;
   
   const [tasks, total] = await Promise.all([
-    Task.find(query).sort(sort).skip(skip).limit(limit).lean(),
-    Task.countDocuments(query),
+    TaskModel.find(query).sort(sort).skip(skip).limit(limit).lean(),
+    TaskModel.countDocuments(query),
   ]);
   
   const response: PaginatedResponse<Task> = {
@@ -109,7 +109,7 @@ export const getTasks = async (req: AuthenticatedRequest, res: Response): Promis
 };
 
 export const getTask = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const task = await Task.findOne({ _id: req.params.id, userId: req.user._id }).lean();
+  const task = await TaskModel.findOne({ _id: req.params.id, userId: req.user._id }).lean();
   
   if (!task) {
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
@@ -130,10 +130,10 @@ export const createTask = async (req: AuthenticatedRequest, res: Response): Prom
   }
   
   // Get max order for new task
-  const maxOrderTask = await Task.findOne({ userId: req.user._id }).sort({ order: -1 }).lean();
+  const maxOrderTask = await TaskModel.findOne({ userId: req.user._id }).sort({ order: -1 }).lean();
   const order = (maxOrderTask?.order || 0) + 1;
   
-  const task = await Task.create({
+  const task = await TaskModel.create({
     ...data,
     userId: req.user._id,
     order,
@@ -151,7 +151,7 @@ export const createTask = async (req: AuthenticatedRequest, res: Response): Prom
 export const updateTask = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   const data = updateTaskSchema.parse(req.body);
   
-  const task = await Task.findOne({ _id: req.params.id, userId: req.user._id });
+  const task = await TaskModel.findOne({ _id: req.params.id, userId: req.user._id });
   if (!task) {
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
   }
@@ -175,11 +175,11 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
   
   // Handle completion
   const wasCompleted = task.status === 'completed';
-  const isCompleted = data.status === 'completed';
+  const isCompleted = (data as any).status === 'completed';
   
   if (!wasCompleted && isCompleted) {
     task.completedAt = new Date();
-  } else if (wasCompleted && !isCompleted) {
+  } else if (wasCompleted && !isCompleted && (data as any).status !== 'completed') {
     task.completedAt = undefined;
   }
   
@@ -196,7 +196,7 @@ export const updateTask = async (req: AuthenticatedRequest, res: Response): Prom
 };
 
 export const deleteTask = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const task = await Task.findOneAndDelete({ _id: req.params.id, userId: req.user._id });
+  const task = await TaskModel.findOneAndDelete({ _id: req.params.id, userId: req.user._id });
   
   if (!task) {
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
@@ -211,7 +211,7 @@ export const deleteTask = async (req: AuthenticatedRequest, res: Response): Prom
 };
 
 export const completeTask = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  const task = await Task.findOne({ _id: req.params.id, userId: req.user._id });
+  const task = await TaskModel.findOne({ _id: req.params.id, userId: req.user._id });
   
   if (!task) {
     throw new AppError(404, 'TASK_NOT_FOUND', 'Task not found');
@@ -238,7 +238,7 @@ export const reorderTasks = async (req: AuthenticatedRequest, res: Response): Pr
     },
   }));
   
-  await Task.bulkWrite(bulkOps);
+  await TaskModel.bulkWrite(bulkOps);
   
   res.json({ success: true, message: 'Tasks reordered' });
 };
@@ -261,13 +261,13 @@ export const getTaskStats = async (req: AuthenticatedRequest, res: Response): Pr
     todayTotal,
     weeklyData,
   ] = await Promise.all([
-    Task.countDocuments({ userId }),
-    Task.countDocuments({ userId, status: 'completed' }),
-    Task.countDocuments({ userId, status: { $ne: 'completed' } }),
-    Task.countDocuments({ userId, dueDate: { $lt: startOfToday }, status: { $ne: 'completed' } }),
-    Task.countDocuments({ userId, status: 'completed', completedAt: { $gte: startOfToday, $lte: endOfToday } }),
-    Task.countDocuments({ userId, $or: [{ dueDate: { $gte: startOfToday, $lte: endOfToday } }, { status: 'in_progress' }] }),
-    Task.aggregate([
+    TaskModel.countDocuments({ userId }),
+    TaskModel.countDocuments({ userId, status: 'completed' }),
+    TaskModel.countDocuments({ userId, status: { $ne: 'completed' } }),
+    TaskModel.countDocuments({ userId, dueDate: { $lt: startOfToday }, status: { $ne: 'completed' } }),
+    TaskModel.countDocuments({ userId, status: 'completed', completedAt: { $gte: startOfToday, $lte: endOfToday } }),
+    TaskModel.countDocuments({ userId, $or: [{ dueDate: { $gte: startOfToday, $lte: endOfToday } }, { status: 'in_progress' }] }),
+    TaskModel.aggregate([
       { $match: { userId: new mongoose.Types.ObjectId(userId.toString()), createdAt: { $gte: startOfWeek } } },
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, completed: { $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] } }, total: { $sum: 1 } } },
       { $sort: { _id: 1 } },

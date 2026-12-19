@@ -9,18 +9,32 @@ import { registerSchema, loginSchema, refreshTokenSchema } from '../utils/valida
 import { JWTPayload, AuthTokens } from '@dayline/shared';
 
 const generateTokens = (userId: string, deviceId: string): AuthTokens => {
-  const accessPayload: JWTPayload = { sub: userId, deviceId, type: 'access', iat: Date.now() / 1000, exp: 0 };
-  const refreshPayload: JWTPayload = { sub: userId, deviceId, type: 'refresh', iat: Date.now() / 1000, exp: 0 };
+  const now = Math.floor(Date.now() / 1000);
+  const accessExpirySeconds = parseDuration(config.jwt.accessExpiry);
+  const refreshExpirySeconds = parseDuration(config.jwt.refreshExpiry);
   
-  const accessToken = jwt.sign(accessPayload, config.jwt.secret, { expiresIn: config.jwt.accessExpiry });
-  const refreshToken = jwt.sign(refreshPayload, config.jwt.secret, { expiresIn: config.jwt.refreshExpiry });
+  const accessPayload: JWTPayload = { sub: userId, deviceId, type: 'access', iat: now, exp: now + accessExpirySeconds };
+  const refreshPayload: JWTPayload = { sub: userId, deviceId, type: 'refresh', iat: now, exp: now + refreshExpirySeconds };
   
-  // Calculate expiry
-  const accessDecoded = jwt.decode(accessToken) as JWTPayload;
-  const expiresIn = accessDecoded.exp - Math.floor(Date.now() / 1000);
+  const accessToken = jwt.sign(accessPayload, config.jwt.secret);
+  const refreshToken = jwt.sign(refreshPayload, config.jwt.secret);
   
-  return { accessToken, refreshToken, expiresIn };
+  return { accessToken, refreshToken, expiresIn: accessExpirySeconds };
 };
+
+function parseDuration(duration: string): number {
+  const match = duration.match(/^(\d+)([smhd])$/);
+  if (!match) return 900; // default 15m
+  const value = parseInt(match[1], 10);
+  const unit = match[2];
+  switch (unit) {
+    case 's': return value;
+    case 'm': return value * 60;
+    case 'h': return value * 3600;
+    case 'd': return value * 86400;
+    default: return 900;
+  }
+}
 
 export const register = async (req: Request, res: Response): Promise<void> => {
   const { email, password, name } = req.body;

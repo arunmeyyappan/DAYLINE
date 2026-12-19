@@ -7,7 +7,7 @@ import { User, Bell, Moon, Sun, Monitor, Palette, Save, Loader2 } from 'lucide-r
 import { useAuthStore } from '../../stores/authStore';
 import { useThemeStore } from '../../stores/themeStore';
 import { cn } from '../../utils/cn';
-import { btn, input, label, card, badge, badgePrimary, badgeSuccess, badgeWarning, badgeDanger, section, pageTitle, pageSubtitle, cardTitle, cardSubtitle } from '../../components/ui/styles';
+import { btn, btnPrimary, btnSecondary, btnGhost, btnSm, btnIcon, input, label, card, badge, badgePrimary, badgeSuccess, badgeWarning, badgeDanger, badgeNeutral, section, pageTitle, pageSubtitle, cardTitle, cardSubtitle } from '../../components/ui/styles';
 import { UserSettings } from '@dayline/shared';
 
 const profileSchema = z.object({
@@ -325,7 +325,7 @@ function AppearanceTab({ theme, resolvedTheme, onThemeChange }: {
 }
 
 function NotificationsTab() {
-  const [notifications, setNotifications] = useState({
+  const [notifications, setNotifications] = useState<Record<string, boolean>>({
     enabled: true,
     taskReminders: true,
     calendarAlerts: true,
@@ -333,7 +333,7 @@ function NotificationsTab() {
     pcAlerts: true,
   });
 
-  const toggle = (key: keyof typeof notifications) => {
+  const toggle = (key: string) => {
     setNotifications(prev => ({ ...prev, [key]: !prev[key] }));
   };
 

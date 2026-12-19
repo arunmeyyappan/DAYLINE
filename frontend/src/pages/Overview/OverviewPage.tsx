@@ -14,18 +14,18 @@ import { Task, CalendarEvent, FocusSessionType, FocusState, PCStatus } from '@da
 
 // Demo data
 const demoTasks: Task[] = [
-  { id: '1', userId: '1', title: 'Review pull request #234', status: 'pending', priority: 'high', dueDate: new Date(), tags: ['work'], projectId: '1', order: 0, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '2', userId: '1', title: 'Write unit tests for auth module', status: 'in_progress', priority: 'medium', dueDate: new Date(), tags: ['work'], projectId: '1', order: 1, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '3', userId: '1', title: 'Buy groceries', status: 'pending', priority: 'low', dueDate: new Date(Date.now() + 86400000), tags: ['personal'], order: 2, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '4', userId: '1', title: 'Call dentist for appointment', status: 'pending', priority: 'urgent', dueDate: new Date(Date.now() - 3600000), tags: ['personal'], order: 3, source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '5', userId: '1', title: 'Read chapter 5 of System Design', status: 'completed', priority: 'medium', dueDate: new Date(), completedAt: new Date(), tags: ['learning'], order: 4, source: 'local', createdAt: new Date(), updatedAt: new Date() },
+  { id: '1', userId: '1', title: 'Review pull request #234', status: 'pending', priority: 'high', dueDate: new Date(), tags: ['work'], projectId: '1', order: 0, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '2', userId: '1', title: 'Write unit tests for auth module', status: 'in_progress', priority: 'medium', dueDate: new Date(), tags: ['work'], projectId: '1', order: 1, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '3', userId: '1', title: 'Buy groceries', status: 'pending', priority: 'low', dueDate: new Date(Date.now() + 86400000), tags: ['personal'], order: 2, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '4', userId: '1', title: 'Call dentist for appointment', status: 'pending', priority: 'urgent', dueDate: new Date(Date.now() - 3600000), tags: ['personal'], order: 3, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
+  { id: '5', userId: '1', title: 'Read chapter 5 of System Design', status: 'completed', priority: 'medium', dueDate: new Date(), completedAt: new Date(), tags: ['learning'], order: 4, source: 'local', reminders: [], createdAt: new Date(), updatedAt: new Date() },
 ];
 
 const demoEvents: CalendarEvent[] = [
-  { id: '1', userId: '1', title: 'Team Standup', startTime: new Date(new Date().setHours(9, 0, 0, 0)), endTime: new Date(new Date().setHours(9, 30, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '2', userId: '1', title: 'Design Review', startTime: new Date(new Date().setHours(11, 0, 0, 0)), endTime: new Date(new Date().setHours(12, 0, 0, 0)), allDay: false, color: '#48B88A', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '3', userId: '1', title: 'Lunch Break', startTime: new Date(new Date().setHours(13, 0, 0, 0)), endTime: new Date(new Date().setHours(14, 0, 0, 0)), allDay: false, color: '#E8A34D', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
-  { id: '4', userId: '1', title: 'Project Planning', startTime: new Date(new Date().setHours(14, 30, 0, 0)), endTime: new Date(new Date().setHours(16, 0, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', createdAt: new Date(), updatedAt: new Date() },
+  { id: '1', userId: '1', title: 'Team Standup', startTime: new Date(new Date().setHours(9, 0, 0, 0)), endTime: new Date(new Date().setHours(9, 30, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
+  { id: '2', userId: '1', title: 'Design Review', startTime: new Date(new Date().setHours(11, 0, 0, 0)), endTime: new Date(new Date().setHours(12, 0, 0, 0)), allDay: false, color: '#48B88A', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
+  { id: '3', userId: '1', title: 'Lunch Break', startTime: new Date(new Date().setHours(13, 0, 0, 0)), endTime: new Date(new Date().setHours(14, 0, 0, 0)), allDay: false, color: '#E8A34D', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
+  { id: '4', userId: '1', title: 'Project Planning', startTime: new Date(new Date().setHours(14, 30, 0, 0)), endTime: new Date(new Date().setHours(16, 0, 0, 0)), allDay: false, color: '#8B78F6', calendarId: '1', reminders: [], source: 'local', isCancelled: false, createdAt: new Date(), updatedAt: new Date() },
 ];
 
 const demoFocusState: FocusState = {

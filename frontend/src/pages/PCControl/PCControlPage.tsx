@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Monitor, Cpu, HardDrive, Wifi, Battery, Thermometer, 
   Activity, RefreshCw, AlertTriangle, CheckCircle2, XCircle,

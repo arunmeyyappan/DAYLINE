@@ -10,7 +10,6 @@ import { useAuthStore } from '../stores/authStore';
 export function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { resolvedTheme } = useThemeStore();
   const { user, logout } = useAuthStore();
   const [isMobile, setIsMobile] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
