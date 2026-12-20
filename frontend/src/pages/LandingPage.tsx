@@ -7,6 +7,7 @@ import {
   useTransform,
 } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { Logo } from '../components/layout/Logo';
 
 /* -------------------------------------------------------------------------- */
 /*  Styles (3D primitives + keyframes). Colours come from the DAYLINE tokens   */
@@ -99,26 +100,6 @@ const css = `
 /* -------------------------------------------------------------------------- */
 /*  Small building blocks                                                      */
 /* -------------------------------------------------------------------------- */
-
-function Logo() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <span
-        className="grid h-9 w-9 place-items-center rounded-xl text-white"
-        style={{ background: 'linear-gradient(135deg, rgb(var(--accent)), rgb(var(--accent-2)))', boxShadow: '0 8px 20px -8px rgb(var(--accent) / .8)' }}
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-          <path d="M4 17h16" />
-          <path d="M7 12h10" opacity=".75" />
-          <path d="M10 7h4" opacity=".5" />
-        </svg>
-      </span>
-      <span className="text-[15px] font-extrabold tracking-[0.18em]" style={{ color: 'rgb(var(--ink))' }}>
-        DAYLINE
-      </span>
-    </div>
-  );
-}
 
 function GoogleG() {
   return (
