@@ -1,86 +1,115 @@
-import mongoose, { Document, Schema } from 'mongoose';
-import { TaskPriority, TaskStatus } from '@dayline/shared';
+import { Schema, model, type Document, type Types } from 'mongoose';
+import {
+  RECURRENCES,
+  TASK_CATEGORIES,
+  TASK_PRIORITIES,
+  type Recurrence,
+  type TaskCategory,
+  type TaskPriority,
+} from '../constants';
+import { baseSchemaOptions } from './schemaOptions';
 
-export interface ITaskReminder {
-  id: string;
-  offsetMinutes: number;
-  triggered: boolean;
-}
-
-export interface ITaskRecurrence {
-  frequency: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
-  interval: number;
-  daysOfWeek?: number[];
-  dayOfMonth?: number;
-  endDate?: Date;
-  occurrences?: number;
+export interface ISubtask {
+  _id: Types.ObjectId;
+  title: string;
+  completed: boolean;
 }
 
 export interface ITask extends Document {
-  userId: mongoose.Types.ObjectId;
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  projectId?: Types.ObjectId | null;
   title: string;
-  description?: string;
-  status: TaskStatus;
+  description: string;
+  dueDate?: string | null;
+  dueTime?: string | null;
   priority: TaskPriority;
-  dueDate?: Date;
-  startDate?: Date;
-  completedAt?: Date;
-  projectId?: mongoose.Types.ObjectId;
+  category: TaskCategory;
+  priorityRank: number;
   tags: string[];
-  reminders: ITaskReminder[];
-  recurrence?: ITaskRecurrence;
-  estimatedMinutes?: number;
-  actualMinutes?: number;
-  order: number;
-  source: 'local' | 'microsoft_todo';
-  externalId?: string;
-  lastSyncedAt?: Date;
+  reminderAt?: Date | null;
+  recurrence: Recurrence;
+  status: 'pending' | 'completed';
+  completedAt?: Date | null;
+  completedOn?: string | null;
+  subtasks: ISubtask[];
   createdAt: Date;
   updatedAt: Date;
 }
 
-const taskReminderSchema = new Schema<ITaskReminder>({
-  id: { type: String, required: true },
-  offsetMinutes: { type: Number, required: true },
-  triggered: { type: Boolean, default: false },
-}, { _id: false });
+const subtaskSchema = new Schema<ISubtask>(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 200 },
+    completed: { type: Boolean, default: false },
+  },
+  { _id: true },
+);
 
-const taskRecurrenceSchema = new Schema<ITaskRecurrence>({
-  frequency: { type: String, enum: ['daily', 'weekly', 'monthly', 'yearly', 'custom'], required: true },
-  interval: { type: Number, default: 1, min: 1 },
-  daysOfWeek: [{ type: Number, min: 0, max: 6 }],
-  dayOfMonth: { type: Number, min: 1, max: 31 },
-  endDate: { type: Date },
-  occurrences: { type: Number, min: 1 },
-}, { _id: false });
+const taskSchema = new Schema<ITask>(
+  {
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
+    projectId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Project',
+      default: null,
+    },
+    title: { type: String, required: true, trim: true, maxlength: 200 },
+    description: { type: String, default: '', maxlength: 4000 },
+    dueDate: {
+      type: String,
+      default: null,
+      match: /^\d{4}-\d{2}-\d{2}$/,
+    },
+    dueTime: {
+      type: String,
+      default: null,
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    priority: { type: String, enum: TASK_PRIORITIES, default: 'medium' },
+    priorityRank: { type: Number, default: 1, min: 0, max: 3 },
+    category: { type: String, enum: TASK_CATEGORIES, default: 'personal' },
+    tags: { type: [String], default: [] },
+    reminderAt: { type: Date, default: null },
+    recurrence: { type: String, enum: RECURRENCES, default: 'none' },
+    status: { type: String, enum: ['pending', 'completed'], default: 'pending' },
+    completedAt: { type: Date, default: null },
+    completedOn: {
+      type: String,
+      default: null,
+      match: /^\d{4}-\d{2}-\d{2}$/,
+    },
+    subtasks: { type: [subtaskSchema], default: [] },
+  },
+  {
+    ...baseSchemaOptions,
+    toJSON: {
+      virtuals: false,
+      transform: (_doc, ret: Record<string, unknown>) => {
+        if (ret._id) {
+          ret.id = String(ret._id);
+          delete ret._id;
+        }
+        if (Array.isArray(ret.subtasks)) {
+          ret.subtasks = (ret.subtasks as Record<string, unknown>[]).map((subtask) => ({
+            id: String(subtask._id),
+            title: subtask.title,
+            completed: Boolean(subtask.completed),
+          }));
+        }
+        return ret;
+      },
+    },
+  },
+);
 
-const taskSchema = new Schema<ITask>({
-  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-  title: { type: String, required: true, trim: true, maxlength: 200 },
-  description: { type: String, trim: true, maxlength: 5000 },
-  status: { type: String, enum: ['pending', 'in_progress', 'completed', 'cancelled'], default: 'pending', index: true },
-  priority: { type: String, enum: ['low', 'medium', 'high', 'urgent'], default: 'medium' },
-  dueDate: { type: Date, index: true },
-  startDate: { type: Date },
-  completedAt: { type: Date },
-  projectId: { type: Schema.Types.ObjectId, ref: 'Project', index: true },
-  tags: [{ type: String, trim: true, maxlength: 50 }],
-  reminders: [taskReminderSchema],
-  recurrence: taskRecurrenceSchema,
-  estimatedMinutes: { type: Number, min: 0 },
-  actualMinutes: { type: Number, min: 0 },
-  order: { type: Number, default: 0 },
-  source: { type: String, enum: ['local', 'microsoft_todo'], default: 'local' },
-  externalId: { type: String, trim: true },
-  lastSyncedAt: { type: Date },
-}, {
-  timestamps: true,
-});
-
-// Compound indexes
 taskSchema.index({ userId: 1, status: 1, dueDate: 1 });
-taskSchema.index({ userId: 1, projectId: 1, status: 1 });
-taskSchema.index({ userId: 1, createdAt: -1 });
-taskSchema.index({ externalId: 1 }, { sparse: true });
+taskSchema.index({ userId: 1, dueDate: 1 });
+taskSchema.index({ userId: 1, completedOn: 1 });
+taskSchema.index({ userId: 1, updatedAt: -1 });
 
-export const Task = mongoose.model<ITask>('Task', taskSchema);
+export const Task = model<ITask>('Task', taskSchema);

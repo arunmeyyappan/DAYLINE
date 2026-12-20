@@ -1,31 +1,40 @@
 import { Router } from 'express';
-import { authenticate, AuthenticatedRequest } from '../middleware/auth';
-import { validate } from '../middleware/validation';
-import { asyncHandler } from '../middleware/asyncHandler';
-import * as authController from '../controllers/authController';
-import { registerSchema, loginSchema, refreshTokenSchema, changePasswordSchema, updateProfileSchema, userSettingsSchema } from '../utils/validationSchemas';
+import {
+  login,
+  logout,
+  me,
+  register,
+  removeMe,
+  updateMe,
+} from '../controllers/authController';
+import { requireAuth } from '../middleware/auth';
+import { authLimiter } from '../middleware/rateLimit';
+import { validate } from '../middleware/validate';
+import {
+  deleteAccountSchema,
+  loginSchema,
+  registerSchema,
+  updateProfileSchema,
+} from '../validators/authValidators';
 
 const router = Router();
 
-// Public routes
-router.post('/register', validate(registerSchema), asyncHandler(authController.register));
-router.post('/login', validate(loginSchema), asyncHandler(authController.login));
-router.post('/refresh', validate(refreshTokenSchema), asyncHandler(authController.refreshToken));
+router.post('/register', authLimiter, validate({ body: registerSchema }), register);
+router.post('/login', authLimiter, validate({ body: loginSchema }), login);
+router.post('/logout', logout);
 
-// Protected routes
-router.post('/logout', authenticate, asyncHandler(authController.logout));
-router.get('/me', authenticate, asyncHandler(authController.getMe));
-router.patch('/me', authenticate, validate(updateProfileSchema), asyncHandler(authController.updateMe));
-router.patch('/me/settings', authenticate, validate(userSettingsSchema), asyncHandler(authController.updateSettings));
-router.post('/me/password', authenticate, validate(changePasswordSchema), asyncHandler(authController.changePassword));
-
-// Device registration
-router.post('/device/register', authenticate, asyncHandler(async (req: AuthenticatedRequest, res) => {
-  const { deviceId, type, name, platform, platformVersion, appVersion, publicKey } = req.body;
-  
-  // In a real implementation, you would save/update the device
-  // For now, just return success
-  res.json({ success: true, message: 'Device registered' });
-}));
+router.get('/me', requireAuth, me);
+router.patch(
+  '/me',
+  requireAuth,
+  validate({ body: updateProfileSchema }),
+  updateMe,
+);
+router.delete(
+  '/me',
+  requireAuth,
+  validate({ body: deleteAccountSchema }),
+  removeMe,
+);
 
 export default router;

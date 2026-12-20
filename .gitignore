@@ -1,61 +1,31 @@
-# Dependencies
+# dependencies
 node_modules/
 .pnp
 .pnp.js
 
-# Build outputs
+# builds
 dist/
 build/
-*.tsbuildinfo
+coverage/
 
-# Environment files
+# environment
 .env
 .env.local
 .env.*.local
 !.env.example
 
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Logs
-logs/
+# logs
 *.log
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+logs/
 
-# Testing
-coverage/
-.nyc_output/
+# editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
 
-# Misc
-*.pem
-.cache/
-
-# Windows Agent
-windows-agent/logs/
-windows-agent/start-agent.bat
-
-# Frontend
-frontend/dist/
-frontend/.vite/
-
-# Backend
-backend/dist/
-
-# Shared
-shared/dist/
-
-# Turbo
-.turbo/
-
-# TypeScript
-*.tsbuildinfo
+# test output
+test-results/
+playwright-report/

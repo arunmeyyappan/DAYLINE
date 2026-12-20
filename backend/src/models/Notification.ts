@@ -1,52 +1,42 @@
-import mongoose, { Document, Schema } from 'mongoose';
-
-export type NotificationType = 
-  | 'task_due'
-  | 'task_overdue'
-  | 'event_starting'
-  | 'event_reminder'
-  | 'focus_complete'
-  | 'break_complete'
-  | 'pc_connected'
-  | 'pc_disconnected'
-  | 'pc_alert'
-  | 'sync_complete'
-  | 'sync_error'
-  | 'system';
+import { Schema, model, type Document, type Types } from 'mongoose';
+import { baseSchemaOptions } from './schemaOptions';
 
 export interface INotification extends Document {
-  userId: mongoose.Types.ObjectId;
-  type: NotificationType;
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  type: 'system' | 'focus' | 'task' | 'event';
   title: string;
-  message: string;
-  data?: Record<string, unknown>;
-  isRead: boolean;
-  readAt?: Date;
-  actionUrl?: string;
-  priority: 'low' | 'normal' | 'high';
+  body: string;
+  link: string;
+  read: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const notificationSchema = new Schema<INotification>({
-  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-  type: { type: String, enum: [
-    'task_due', 'task_overdue', 'event_starting', 'event_reminder',
-    'focus_complete', 'break_complete', 'pc_connected', 'pc_disconnected',
-    'pc_alert', 'sync_complete', 'sync_error', 'system'
-  ], required: true },
-  title: { type: String, required: true, trim: true, maxlength: 100 },
-  message: { type: String, required: true, trim: true, maxlength: 500 },
-  data: { type: Schema.Types.Mixed },
-  isRead: { type: Boolean, default: false, index: true },
-  readAt: { type: Date },
-  actionUrl: { type: String, trim: true },
-  priority: { type: String, enum: ['low', 'normal', 'high'], default: 'normal' },
-}, {
-  timestamps: true,
-});
+const notificationSchema = new Schema<INotification>(
+  {
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
+    type: {
+      type: String,
+      enum: ['system', 'focus', 'task', 'event'],
+      default: 'system',
+    },
+    title: { type: String, required: true, maxlength: 160 },
+    body: { type: String, default: '', maxlength: 500 },
+    link: { type: String, default: '', maxlength: 200 },
+    read: { type: Boolean, default: false },
+  },
+  baseSchemaOptions,
+);
 
-notificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
-notificationSchema.index({ userId: 1, type: 1 });
+notificationSchema.index({ userId: 1, read: 1, createdAt: -1 });
 
-export const Notification = mongoose.model<INotification>('Notification', notificationSchema);
+export const Notification = model<INotification>(
+  'Notification',
+  notificationSchema,
+);

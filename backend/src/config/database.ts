@@ -1,36 +1,25 @@
 import mongoose from 'mongoose';
-import { config } from './index';
-import { logger } from '../utils/logger';
+import { env } from './env';
 
-export const connectDatabase = async (): Promise<void> => {
-  try {
-    await mongoose.connect(config.mongodb.uri, {
-      maxPoolSize: 10,
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-    });
-    
-    logger.info('MongoDB connected successfully');
-    
-    // Connection events
-    mongoose.connection.on('error', (err) => {
-      logger.error('MongoDB connection error:', err);
-    });
-    
-    mongoose.connection.on('disconnected', () => {
-      logger.warn('MongoDB disconnected');
-    });
-    
-    mongoose.connection.on('reconnected', () => {
-      logger.info('MongoDB reconnected');
-    });
-  } catch (error) {
-    logger.error('Failed to connect to MongoDB:', error);
-    process.exit(1);
+export async function connectDatabase(uri: string = env.MONGODB_URI): Promise<void> {
+  mongoose.set('strictQuery', true);
+
+  mongoose.connection.on('error', (error) => {
+    // eslint-disable-next-line no-console
+    console.error('[database] connection error', error);
+  });
+
+  await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 8000,
+    maxPoolSize: 10,
+  });
+
+  if (!env.isTest) {
+    // eslint-disable-next-line no-console
+    console.log(`[database] connected to ${mongoose.connection.name}`);
   }
-};
+}
 
-export const disconnectDatabase = async (): Promise<void> => {
+export async function disconnectDatabase(): Promise<void> {
   await mongoose.disconnect();
-  logger.info('MongoDB disconnected');
-};
+}

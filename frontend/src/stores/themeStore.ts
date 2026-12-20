@@ -1,98 +1,66 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import type { ThemeMode } from '../types';
 
-type Theme = 'light' | 'dark' | 'system';
+const STORAGE_KEY = 'dayline:theme';
 
-interface ThemeState {
-  theme: Theme;
-  resolvedTheme: 'light' | 'dark';
-  setTheme: (theme: Theme) => void;
-  initialize: () => void;
-  toggleTheme: () => void;
+export type ResolvedTheme = 'light' | 'dark';
+
+function systemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-const getSystemTheme = (): 'light' | 'dark' => {
+function readStoredMode(): ThemeMode {
   if (typeof window === 'undefined') return 'light';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-};
+  const stored = window.localStorage.getItem(STORAGE_KEY);
+  return stored === 'light' || stored === 'dark' || stored === 'system'
+    ? stored
+    : 'light';
+}
 
-const resolveTheme = (theme: Theme): 'light' | 'dark' => {
-  if (theme === 'system') return getSystemTheme();
-  return theme;
-};
+export function resolveTheme(mode: ThemeMode): ResolvedTheme {
+  if (mode === 'system') return systemPrefersDark() ? 'dark' : 'light';
+  return mode;
+}
 
-export const useThemeStore = create<ThemeState>()(
-  persist(
-    (set, get) => ({
-      theme: 'system',
-      resolvedTheme: 'light',
+function applyThemeToDocument(resolved: ResolvedTheme): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.classList.toggle('dark', resolved === 'dark');
+  root.style.colorScheme = resolved;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', resolved === 'dark' ? '#090B12' : '#F5F5F7');
+  }
+}
 
-      setTheme: (theme: Theme) => {
-        const resolved = resolveTheme(theme);
-        set({ theme, resolvedTheme: resolved });
-        
-        // Apply to document
-        if (typeof document !== 'undefined') {
-          if (resolved === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        }
-      },
+interface ThemeState {
+  mode: ThemeMode;
+  resolved: ResolvedTheme;
+  /** Sets the mode (optionally persisting locally) and applies it to the DOM. */
+  setMode: (mode: ThemeMode, persist?: boolean) => void;
+  /** Re-applies the current mode, e.g. when the OS colour scheme changes. */
+  apply: () => void;
+}
 
-      initialize: () => {
-        const stored = get().theme;
-        const resolved = resolveTheme(stored);
-        set({ resolvedTheme: resolved });
-        
-        if (typeof document !== 'undefined') {
-          if (resolved === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        }
+const initialMode = readStoredMode();
+const initialResolved = resolveTheme(initialMode);
+applyThemeToDocument(initialResolved);
 
-        // Listen for system theme changes
-        if (typeof window !== 'undefined') {
-          const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-          const handleChange = () => {
-            if (get().theme === 'system') {
-              const newResolved = getSystemTheme();
-              set({ resolvedTheme: newResolved });
-              if (newResolved === 'dark') {
-                document.documentElement.classList.add('dark');
-              } else {
-                document.documentElement.classList.remove('dark');
-              }
-            }
-          };
-          
-          mediaQuery.addEventListener('change', handleChange);
-          
-          // Store cleanup function
-          (window as any).__themeCleanup = handleChange;
-        }
-      },
-
-      toggleTheme: () => {
-        const current = get().theme;
-        const themes: Theme[] = ['light', 'dark', 'system'];
-        const currentIndex = themes.indexOf(current);
-        const nextTheme = themes[(currentIndex + 1) % themes.length];
-        get().setTheme(nextTheme);
-      },
-    }),
-    {
-      name: 'dayline-theme',
-      storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ theme: state.theme }),
-      onRehydrateStorage: () => (state) => {
-        if (state) {
-          state.initialize();
-        }
-      },
+export const useThemeStore = create<ThemeState>((set, get) => ({
+  mode: initialMode,
+  resolved: initialResolved,
+  setMode: (mode, persist = true) => {
+    if (persist && typeof window !== 'undefined') {
+      window.localStorage.setItem(STORAGE_KEY, mode);
     }
-  )
-);
+    const resolved = resolveTheme(mode);
+    applyThemeToDocument(resolved);
+    set({ mode, resolved });
+  },
+  apply: () => {
+    const resolved = resolveTheme(get().mode);
+    applyThemeToDocument(resolved);
+    set({ resolved });
+  },
+}));

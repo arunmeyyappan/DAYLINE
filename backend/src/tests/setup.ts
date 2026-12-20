@@ -1,0 +1,16 @@
+import { config } from 'dotenv';
+
+// Load backend/.env (when tests are run from the backend workspace) so an
+// optional MONGODB_URI_TEST override is respected, then enforce test defaults.
+config();
+
+process.env.NODE_ENV = 'test';
+process.env.MONGODB_URI =
+  process.env.MONGODB_URI_TEST ??
+  process.env.TEST_MONGODB_URI ??
+  'mongodb://127.0.0.1:27017/dayline_test';
+process.env.JWT_SECRET =
+  'dayline-test-secret-key-with-plenty-of-length-0123456789';
+process.env.JWT_EXPIRES_IN = '1h';
+process.env.CLIENT_ORIGIN = 'http://localhost:5173';
+process.env.SERVE_STATIC = 'false';

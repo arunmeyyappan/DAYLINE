@@ -1,95 +1,124 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Suspense, lazy, useEffect } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { Toaster } from 'react-hot-toast';
+import { AppErrorBoundary } from './components/layout/AppErrorBoundary';
+import { AppShell } from './components/layout/AppShell';
+import {
+  FullPageLoader,
+  RequireAuth,
+  RequireGuest,
+  RouteFallback,
+} from './components/layout/ProtectedRoute';
 import { useAuthStore } from './stores/authStore';
 import { useThemeStore } from './stores/themeStore';
-import { Layout } from './layouts/Layout';
-import { LoadingScreen } from './components/ui/LoadingScreen';
 
-// Lazy load pages for code splitting
-const OverviewPage = lazy(() => import('./pages/Overview/OverviewPage').then(m => ({ default: m.OverviewPage })));
-const TasksPage = lazy(() => import('./pages/Tasks/TasksPage').then(m => ({ default: m.TasksPage })));
-const CalendarPage = lazy(() => import('./pages/Calendar/CalendarPage').then(m => ({ default: m.CalendarPage })));
-const FocusPage = lazy(() => import('./pages/Focus/FocusPage').then(m => ({ default: m.FocusPage })));
-const PCControlPage = lazy(() => import('./pages/PCControl/PCControlPage').then(m => ({ default: m.PCControlPage })));
-const SettingsPage = lazy(() => import('./pages/Settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
-const LoginPage = lazy(() => import('./pages/Auth/LoginPage').then(m => ({ default: m.LoginPage })));
-const RegisterPage = lazy(() => import('./pages/Auth/RegisterPage').then(m => ({ default: m.RegisterPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const OverviewPage = lazy(() => import('./pages/OverviewPage'));
+const TasksPage = lazy(() => import('./pages/TasksPage'));
+const CalendarPage = lazy(() => import('./pages/CalendarPage'));
+const FocusPage = lazy(() => import('./pages/FocusPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  
-  if (isLoading) {
-    return <LoadingScreen message="Restoring session..." />;
-  }
-  
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-  
-  return <>{children}</>;
-}
-
-function PublicRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  
-  if (isLoading) {
-    return <LoadingScreen message="Checking session..." />;
-  }
-  
-  if (isAuthenticated) {
-    return <Navigate to="/" replace />;
-  }
-  
-  return <>{children}</>;
-}
-
-function AppRoutes() {
-  return (
-    <Routes>
-      {/* Public routes */}
-      <Route element={<PublicRoute />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
-      
-      {/* Protected routes */}
-      <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-        <Route path="/" element={<Navigate to="/overview" replace />} />
-        <Route path="/overview" element={<OverviewPage />} />
-        <Route path="/tasks" element={<TasksPage />} />
-        <Route path="/calendar" element={<CalendarPage />} />
-        <Route path="/focus" element={<FocusPage />} />
-        <Route path="/pc-control" element={<PCControlPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-      </Route>
-      
-      {/* 404 */}
-      <Route path="*" element={<Navigate to="/overview" replace />} />
-    </Routes>
-  );
-}
-
-function App() {
-  const { initialize } = useThemeStore();
-  
-  // Initialize theme on mount
-  // Using a key to force re-render after theme initialization
-  const [themeReady, setThemeReady] = useState(false);
-  
+export default function App() {
   useEffect(() => {
-    initialize();
-    setThemeReady(true);
-  }, [initialize]);
-  
-  if (!themeReady) {
-    return <LoadingScreen message="Initializing..." />;
-  }
-  
+    void useAuthStore.getState().bootstrap();
+  }, []);
+
+  // Follow OS colour changes while the "System" theme is selected.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      const theme = useThemeStore.getState();
+      if (theme.mode === 'system') theme.apply();
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
   return (
-    <Suspense fallback={<LoadingScreen message="Loading..." />}>
-      <AppRoutes />
-    </Suspense>
+    <>
+      <AppErrorBoundary>
+        {/* Lazy guest pages (and NotFound) suspend outside AppShell, so the
+            router tree needs its own Suspense boundary. */}
+        <Suspense fallback={<FullPageLoader />}>
+          <Routes>
+            <Route
+              path="/login"
+              element={
+                <RequireGuest>
+                  <LoginPage />
+                </RequireGuest>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <RequireGuest>
+                  <RegisterPage />
+                </RequireGuest>
+              }
+            />
+
+            <Route
+              element={
+                <RequireAuth>
+                  <AppShell />
+                </RequireAuth>
+              }
+            >
+              <Route index element={<OverviewPage />} />
+              <Route path="tasks" element={<TasksPage />} />
+              <Route path="calendar" element={<CalendarPage />} />
+              <Route path="focus" element={<FocusPage />} />
+              <Route path="analytics" element={<AnalyticsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="overview" element={<Navigate to="/" replace />} />
+            </Route>
+
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </AppErrorBoundary>
+
+      <Toaster
+        position="top-center"
+        gutter={10}
+        containerStyle={{ top: 16, zIndex: 90 }}
+        toastOptions={{
+          duration: 3600,
+          style: {
+            background: 'rgb(var(--surface))',
+            color: 'rgb(var(--ink))',
+            border: '1px solid var(--line)',
+            borderRadius: '16px',
+            padding: '10px 14px',
+            fontSize: '13px',
+            fontWeight: 500,
+            lineHeight: 1.45,
+            boxShadow: 'var(--shadow-lift)',
+            maxWidth: 'min(420px, calc(100vw - 32px))',
+          },
+          success: {
+            iconTheme: {
+              primary: 'rgb(var(--success))',
+              secondary: 'rgb(var(--surface))',
+            },
+          },
+          error: {
+            iconTheme: {
+              primary: 'rgb(var(--danger))',
+              secondary: 'rgb(var(--surface))',
+            },
+          },
+        }}
+      />
+    </>
   );
 }
 
-export default App;
+/** Exported for tests that need the suspense fallback in isolation. */
+export { RouteFallback };

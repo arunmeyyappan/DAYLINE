@@ -1,38 +1,26 @@
 {
   "name": "dayline",
   "version": "1.0.0",
-  "description": "Personal Productivity Dashboard & Windows Command Center",
   "private": true,
+  "description": "DAYLINE — a personal productivity and time management application.",
   "workspaces": [
-    "frontend",
     "backend",
-    "windows-agent",
-    "shared"
+    "frontend"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\"",
-    "dev:frontend": "npm run dev --workspace=frontend",
-    "dev:backend": "npm run dev --workspace=backend",
-    "dev:agent": "npm run dev --workspace=windows-agent",
-    "build": "npm run build --workspaces",
-    "build:frontend": "npm run build --workspace=frontend",
-    "build:backend": "npm run build --workspace=backend",
-    "build:agent": "npm run build --workspace=windows-agent",
-    "lint": "npm run lint --workspaces",
-    "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test --workspaces",
-    "db:setup": "npm run db:setup --workspace=backend",
-    "db:seed": "npm run db:seed --workspace=backend",
-    "postinstall": "npm run prepare",
-    "prepare": "husky install"
+    "setup": "node scripts/setup-env.mjs",
+    "dev": "concurrently -n api,web -c magenta,cyan \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "start": "npm run start -w backend",
+    "typecheck": "npm run typecheck -w backend && npm run typecheck -w frontend",
+    "lint": "npm run lint -w backend && npm run lint -w frontend",
+    "test": "npm run test -w backend && npm run test -w frontend",
+    "seed": "npm run seed -w backend"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2",
-    "husky": "^9.0.11",
-    "typescript": "^5.3.3"
+    "concurrently": "^9.1.2"
   },
   "engines": {
     "node": ">=20.0.0"
-  },
-  "packageManager": "npm@10.5.0"
+  }
 }

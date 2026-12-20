@@ -1,10 +1,15 @@
-export { User, IUser } from './User';
-export { Task, ITask } from './Task';
-export { Project, IProject } from './Project';
-export { CalendarEvent, ICalendarEvent } from './CalendarEvent';
-export { Calendar, ICalendar } from './Calendar';
-export { FocusSession, IFocusSession } from './FocusSession';
-export { Device, IDevice } from './Device';
-export { IntegrationConfig, IIntegrationConfig } from './IntegrationConfig';
-export { SystemMetric, ISystemMetric } from './SystemMetric';
-export { Notification, INotification } from './Notification';
+export { User, type IUser } from './User';
+export {
+  UserSettings,
+  DEFAULT_DASHBOARD_WIDGETS,
+  defaultSettings,
+  type IUserSettings,
+  type DashboardWidgetPreference,
+} from './UserSettings';
+export { Project, type IProject } from './Project';
+export { Task, type ITask, type ISubtask } from './Task';
+export { CalendarEvent, type ICalendarEvent } from './CalendarEvent';
+export { FocusSession, type IFocusSession, type FocusStatus } from './FocusSession';
+export { DailyStatistics, type IDailyStatistics } from './DailyStatistics';
+export { Note, type INote } from './Note';
+export { Notification, type INotification } from './Notification';

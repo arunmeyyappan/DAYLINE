@@ -1,22 +1,39 @@
 import { Router } from 'express';
-import { authenticate, AuthenticatedRequest } from '../middleware/auth';
-import { validate, validateObjectId } from '../middleware/validation';
-import { asyncHandler } from '../middleware/asyncHandler';
-import * as taskController from '../controllers/taskController';
-import { createTaskSchema, updateTaskSchema, taskFiltersSchema } from '../utils/validationSchemas';
+import {
+  complete,
+  create,
+  getOne,
+  list,
+  remove,
+  reopen,
+  stats,
+  update,
+} from '../controllers/taskController';
+import { requireAuth } from '../middleware/auth';
+import { validate } from '../middleware/validate';
+import {
+  createTaskSchema,
+  taskIdParamsSchema,
+  taskListQuerySchema,
+  taskStatsQuerySchema,
+  updateTaskSchema,
+} from '../validators/taskValidators';
 
 const router = Router();
+router.use(requireAuth);
 
-router.use(authenticate);
+router.get('/', validate({ query: taskListQuerySchema }), list);
+router.get('/stats', validate({ query: taskStatsQuerySchema }), stats);
+router.get('/:id', validate({ params: taskIdParamsSchema }), getOne);
 
-// Task routes
-router.get('/', validate(taskFiltersSchema, 'query'), asyncHandler(taskController.getTasks));
-router.get('/stats', asyncHandler(taskController.getTaskStats));
-router.post('/', validate(createTaskSchema), asyncHandler(taskController.createTask));
-router.post('/reorder', asyncHandler(taskController.reorderTasks));
-router.get('/:id', validateObjectId('id'), asyncHandler(taskController.getTask));
-router.patch('/:id', validateObjectId('id'), validate(updateTaskSchema), asyncHandler(taskController.updateTask));
-router.delete('/:id', validateObjectId('id'), asyncHandler(taskController.deleteTask));
-router.post('/:id/complete', validateObjectId('id'), asyncHandler(taskController.completeTask));
+router.post('/', validate({ body: createTaskSchema }), create);
+router.patch(
+  '/:id',
+  validate({ params: taskIdParamsSchema, body: updateTaskSchema }),
+  update,
+);
+router.delete('/:id', validate({ params: taskIdParamsSchema }), remove);
+router.post('/:id/complete', validate({ params: taskIdParamsSchema }), complete);
+router.post('/:id/reopen', validate({ params: taskIdParamsSchema }), reopen);
 
 export default router;
