@@ -36,22 +36,21 @@ interface LogoProps {
   className?: string;
 }
 
-/** Logo component that adapts based on auth status.
- *  When user is NOT authenticated: links to /login with current page as state.
- *  When user IS authenticated: links to / (overview).
+/** Logo component.
+ *  On click:
+ *  - If user is authenticated: navigates to '/' (overview page)
+ *  - If user is NOT authenticated: navigates to '/login' with current page state
  */
 export function Logo({ compact = false, className }: LogoProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const auth = typeof window !== 'undefined' && localStorage.getItem('dayline_token') !== null;
 
-  // If user is not authenticated, always go to login with state
-  // If user is authenticated, go to overview
   const handleClick = () => {
     if (auth) {
-      navigate('/');
+      navigate('/', { replace: true });
     } else {
-      navigate('/login', { state: { from: location.pathname + location.search } });
+      navigate('/login', { state: { from: location.pathname } });
     }
   };
 
