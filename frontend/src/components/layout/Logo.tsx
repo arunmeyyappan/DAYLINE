@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '../../lib/utils';
 
 export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
@@ -32,15 +32,39 @@ export function LogoMark({ size = 36, className }: { size?: number; className?: 
 }
 
 interface LogoProps {
-  to?: string;
   compact?: boolean;
   className?: string;
 }
 
-export function Logo({ to = '/', compact = false, className }: LogoProps) {
-  const content = (
-    <>
-      <LogoMark size={compact ? 32 : 36} />
+/** Logo component that adapts based on auth status.
+ *  When user is NOT authenticated: links to /login with current page as state.
+ *  When user IS authenticated: links to / (overview).
+ */
+export function Logo({ compact = false, className }: LogoProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const auth = typeof window !== 'undefined' && localStorage.getItem('dayline_token') !== null;
+
+  // If user is not authenticated, always go to login with state
+  // If user is authenticated, go to overview
+  const handleClick = () => {
+    if (auth) {
+      navigate('/');
+    } else {
+      navigate('/login', { state: { from: location.pathname + location.search } });
+    }
+  };
+
+  return (
+    <div
+      onClick={handleClick}
+      className="cursor-pointer"
+    >
+      <LogoMark
+        size={compact ? 32 : 36}
+        className={cn('h-6 w-6', className)}
+        aria-hidden="true"
+      />
       <span
         className={cn(
           'font-semibold tracking-[0.2em] text-ink',
@@ -49,20 +73,6 @@ export function Logo({ to = '/', compact = false, className }: LogoProps) {
       >
         DAYLINE
       </span>
-    </>
-  );
-
-  if (!to) {
-    return <div className={cn('flex items-center gap-2.5', className)}>{content}</div>;
-  }
-
-  return (
-    <Link
-      to={to}
-      aria-label="DAYLINE home"
-      className={cn('flex items-center gap-2.5 rounded-xl', className)}
-    >
-      {content}
-    </Link>
+    </div>
   );
 }
