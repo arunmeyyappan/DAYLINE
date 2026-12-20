@@ -104,6 +104,23 @@ function withQuery(path: string, params?: Record<string, unknown>): string {
   return query ? `${path}?${query}` : path;
 }
 
+export const googleAuthUrl = `${API_BASE}/auth/google`;
+
+const GOOGLE_AUTH_ERRORS: Record<string, string> = {
+  google_cancelled: 'Google sign-in was cancelled. You can try again anytime.',
+  google_unavailable:
+    'Google Sign-In is not configured on this server yet. Use email and password instead.',
+  google_email_unverified:
+    'Google has not verified that email address. Try another Google account.',
+  google_conflict: 'That email is already linked to a different Google account.',
+  google_failed: 'Google sign-in could not be completed. Please try again.',
+};
+
+export function googleAuthErrorMessage(code: string | null): string | undefined {
+  if (!code) return undefined;
+  return GOOGLE_AUTH_ERRORS[code] ?? GOOGLE_AUTH_ERRORS.google_failed;
+}
+
 export const api = {
   get: <T>(path: string, params?: Record<string, unknown>) =>
     request<T>('GET', withQuery(path, params)),

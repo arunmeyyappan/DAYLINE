@@ -25,16 +25,26 @@ export interface NotificationPreferences {
   browserNotifications: boolean;
 }
 
+export type SettingsTheme =
+  | 'light'
+  | 'dark'
+  | 'system'
+  | 'sunrise'
+  | 'ocean'
+  | 'midnight';
+
 export interface IUserSettings extends Document {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
-  theme: 'light' | 'dark' | 'system';
+  theme: SettingsTheme;
   weekStartsOn: 0 | 1;
   timeFormat: '12h' | '24h';
   focus: FocusDurations;
   dailyFocusGoalMinutes: number;
   notifications: NotificationPreferences;
   dashboardWidgets: DashboardWidgetPreference[];
+  /** False until the user finishes or skips the first-run product tour. */
+  onboardingCompleted: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +75,7 @@ export function defaultSettings(): Partial<IUserSettings> {
       browserNotifications: false,
     },
     dashboardWidgets: DEFAULT_DASHBOARD_WIDGETS.map((widget) => ({ ...widget })),
+    onboardingCompleted: false,
   };
 }
 
@@ -85,7 +96,11 @@ const userSettingsSchema = new Schema<IUserSettings>(
       required: true,
       unique: true,
     },
-    theme: { type: String, enum: ['light', 'dark', 'system'], default: 'light' },
+    theme: {
+      type: String,
+      enum: ['light', 'dark', 'system', 'sunrise', 'ocean', 'midnight'],
+      default: 'light',
+    },
     weekStartsOn: { type: Number, enum: [0, 1], default: 1 },
     timeFormat: { type: String, enum: ['12h', '24h'], default: '24h' },
     focus: {
@@ -102,6 +117,7 @@ const userSettingsSchema = new Schema<IUserSettings>(
       browserNotifications: { type: Boolean, default: false },
     },
     dashboardWidgets: { type: [widgetSchema], default: () => DEFAULT_DASHBOARD_WIDGETS.map((w) => ({ ...w })) },
+    onboardingCompleted: { type: Boolean, default: false },
   },
   baseSchemaOptions,
 );

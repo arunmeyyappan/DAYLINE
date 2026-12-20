@@ -4,9 +4,17 @@ import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Button } from '../components/ui/Button';
+import { GoogleIcon } from '../components/ui/GoogleIcon';
 import { Field, Input } from '../components/ui/Form';
 import { useAuthStore } from '../stores/authStore';
-import { api, ApiError, getErrorMessage, getFieldErrors } from '../lib/api';
+import {
+  api,
+  ApiError,
+  getErrorMessage,
+  getFieldErrors,
+  googleAuthErrorMessage,
+  googleAuthUrl,
+} from '../lib/api';
 import type { Settings, User } from '../types';
 
 interface Errors {
@@ -27,6 +35,9 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const from = (location.state as { from?: string } | null)?.from;
+  const oauthMessage = googleAuthErrorMessage(
+    new URLSearchParams(location.search).get('error'),
+  );
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -80,15 +91,36 @@ export default function LoginPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {errors.form ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-3 text-[13px] font-medium leading-relaxed text-danger"
-          >
-            {errors.form}
-          </div>
-        ) : null}
+      <div className="space-y-5">
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          className="w-full"
+          onClick={() => window.location.assign(googleAuthUrl)}
+        >
+          <GoogleIcon className="h-[18px] w-[18px]" />
+          Continue with Google
+        </Button>
+
+        <div
+          className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted/70"
+          aria-hidden="true"
+        >
+          <span className="h-px flex-1 bg-line" />
+          or use email
+          <span className="h-px flex-1 bg-line" />
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {errors.form ?? oauthMessage ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-3 text-[13px] font-medium leading-relaxed text-danger"
+            >
+              {errors.form ?? oauthMessage}
+            </div>
+          ) : null}
 
         <Field label="Email address" htmlFor="login-email" error={errors.email}>
           <div className="relative">
@@ -147,11 +179,12 @@ export default function LoginPage() {
           </div>
         </Field>
 
-        <Button type="submit" size="lg" loading={submitting} className="mt-2 w-full">
-          {submitting ? 'Signing in…' : 'Sign in'}
-          {!submitting ? <ArrowRight className="h-4 w-4" aria-hidden="true" /> : null}
-        </Button>
-      </form>
+          <Button type="submit" size="lg" loading={submitting} className="mt-2 w-full">
+            {submitting ? 'Signing in…' : 'Sign in'}
+            {!submitting ? <ArrowRight className="h-4 w-4" aria-hidden="true" /> : null}
+          </Button>
+        </form>
+      </div>
     </AuthLayout>
   );
 }

@@ -26,6 +26,14 @@ export type WidgetId =
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type SettingsTheme =
+  | 'light'
+  | 'dark'
+  | 'system'
+  | 'sunrise'
+  | 'ocean'
+  | 'midnight';
+
 export type TimeFormat = '12h' | '24h';
 
 export interface User {

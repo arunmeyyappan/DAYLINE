@@ -49,7 +49,7 @@ export const updateMe = asyncHandler(async (req, res) => {
 
 export const removeMe = asyncHandler(async (req, res) => {
   const user = getUser(req);
-  await deleteAccount(user.id, (req.body as { password: string }).password);
+  await deleteAccount(user.id, (req.body as { password?: string }).password);
   clearAuthCookie(res);
   sendSuccess(res, { deleted: true });
 });

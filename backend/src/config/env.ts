@@ -1,6 +1,16 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+const optionalTrimmed = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().optional(),
+);
+
+const optionalUrl = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().url().optional(),
+);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -11,7 +21,24 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('7d'),
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   COOKIE_NAME: z.string().default('dayline_token'),
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   SERVE_STATIC: z.string().default('true'),
+
+  // Where users are sent after OAuth sign-in (defaults to the first CLIENT_ORIGIN).
+  FRONTEND_URL: optionalUrl,
+
+  // Google OAuth (server-side authorization-code flow). Optional: when any of
+  // these are missing, the Google routes redirect back to /login with an error.
+  GOOGLE_CLIENT_ID: optionalTrimmed,
+  GOOGLE_CLIENT_SECRET: optionalTrimmed,
+  GOOGLE_REDIRECT_URI: optionalUrl,
+
+  // Cloudinary (server-side signed profile-picture uploads). Optional: when
+  // missing, avatar uploads return 503 and the rest of the app works normally.
+  CLOUDINARY_CLOUD_NAME: optionalTrimmed,
+  CLOUDINARY_API_KEY: optionalTrimmed,
+  CLOUDINARY_API_SECRET: optionalTrimmed,
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -28,12 +55,46 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+const allowedOrigins = parsed.data.CLIENT_ORIGIN.split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+const isProduction = parsed.data.NODE_ENV === 'production';
+
+const googleConfigured = Boolean(
+  parsed.data.GOOGLE_CLIENT_ID &&
+    parsed.data.GOOGLE_CLIENT_SECRET &&
+    parsed.data.GOOGLE_REDIRECT_URI,
+);
+
+const cloudinaryConfigured = Boolean(
+  parsed.data.CLOUDINARY_CLOUD_NAME &&
+    parsed.data.CLOUDINARY_API_KEY &&
+    parsed.data.CLOUDINARY_API_SECRET,
+);
+
 export const env = {
   ...parsed.data,
-  isProduction: parsed.data.NODE_ENV === 'production',
+  isProduction,
   isTest: parsed.data.NODE_ENV === 'test',
-  allowedOrigins: parsed.data.CLIENT_ORIGIN.split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean),
+  allowedOrigins,
   serveStatic: parsed.data.SERVE_STATIC !== 'false',
+  frontendUrl: parsed.data.FRONTEND_URL ?? allowedOrigins[0] ?? 'http://localhost:5173',
+  cookieSameSite: parsed.data.COOKIE_SAMESITE,
+  cookieSecure:
+    parsed.data.COOKIE_SECURE !== undefined
+      ? parsed.data.COOKIE_SECURE === 'true'
+      : isProduction,
+  google: {
+    configured: googleConfigured,
+    clientId: parsed.data.GOOGLE_CLIENT_ID,
+    clientSecret: parsed.data.GOOGLE_CLIENT_SECRET,
+    redirectUri: parsed.data.GOOGLE_REDIRECT_URI,
+  },
+  cloudinary: {
+    configured: cloudinaryConfigured,
+    cloudName: parsed.data.CLOUDINARY_CLOUD_NAME,
+    apiKey: parsed.data.CLOUDINARY_API_KEY,
+    apiSecret: parsed.data.CLOUDINARY_API_SECRET,
+  },
 };

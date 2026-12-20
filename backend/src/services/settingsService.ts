@@ -69,6 +69,9 @@ export async function updateSettings(
   if (input.notifications) {
     Object.assign(settings.notifications, input.notifications);
   }
+  if (input.onboardingCompleted !== undefined) {
+    settings.onboardingCompleted = input.onboardingCompleted;
+  }
   if (input.dashboardWidgets) {
     const seen = new Set<string>();
     settings.dashboardWidgets = input.dashboardWidgets
@@ -111,5 +114,6 @@ export function serialiseSettings(settings: SettingsDocument) {
       visible: widget.visible,
       order: widget.order,
     })),
+    onboardingCompleted: Boolean(settings.onboardingCompleted),
   };
 }

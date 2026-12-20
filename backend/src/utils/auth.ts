@@ -39,8 +39,8 @@ export function verifyToken(token: string): TokenPayload {
 export function setAuthCookie(res: Response, token: string): void {
   res.cookie(env.COOKIE_NAME, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.isProduction,
+    sameSite: env.cookieSameSite,
+    secure: env.cookieSecure,
     maxAge: SEVEN_DAYS_MS,
     path: '/',
   });
@@ -49,8 +49,8 @@ export function setAuthCookie(res: Response, token: string): void {
 export function clearAuthCookie(res: Response): void {
   res.clearCookie(env.COOKIE_NAME, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.isProduction,
+    sameSite: env.cookieSameSite,
+    secure: env.cookieSecure,
     path: '/',
   });
 }

@@ -15,10 +15,12 @@ export function requestLogger(
   const startedAt = Date.now();
   res.on('finish', () => {
     const duration = Date.now() - startedAt;
+    const [path] = req.originalUrl.split('?');
+    // Never write OAuth authorization codes / state values to logs.
+    const url =
+      path === '/api/auth/google/callback' ? `${path}?[redacted]` : req.originalUrl;
     // eslint-disable-next-line no-console
-    console.log(
-      `[api] ${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`,
-    );
+    console.log(`[api] ${req.method} ${url} ${res.statusCode} ${duration}ms`);
   });
   next();
 }

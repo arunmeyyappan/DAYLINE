@@ -5,7 +5,14 @@ export interface IUser extends Document {
   _id: Types.ObjectId;
   name: string;
   email: string;
-  passwordHash: string;
+  /** Absent for accounts created through Google Sign-In only. */
+  passwordHash?: string;
+  /** Google account subject (`sub`) when the account is linked to Google. */
+  googleId?: string;
+  /** Public HTTPS URL of the uploaded profile photo (Cloudinary). */
+  avatarUrl?: string;
+  /** Cloudinary public id used to clean up the asset when replaced or removed. */
+  avatarPublicId?: string;
   timezone: string;
   createdAt: Date;
   updatedAt: Date;
@@ -30,8 +37,20 @@ const userSchema = new Schema<IUser>(
     },
     passwordHash: {
       type: String,
-      required: true,
       select: false,
+    },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+    avatarUrl: {
+      type: String,
+      maxlength: 500,
+    },
+    avatarPublicId: {
+      type: String,
+      maxlength: 255,
     },
     timezone: {
       type: String,

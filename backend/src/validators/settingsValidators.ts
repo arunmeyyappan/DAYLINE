@@ -19,15 +19,25 @@ const notificationPreferencesSchema = z
   })
   .partial();
 
+export const SETTINGS_THEMES = [
+  'light',
+  'dark',
+  'system',
+  'sunrise',
+  'ocean',
+  'midnight',
+] as const;
+
 export const updateSettingsSchema = z
   .object({
-    theme: z.enum(['light', 'dark', 'system']).optional(),
+    theme: z.enum(SETTINGS_THEMES).optional(),
     weekStartsOn: z.union([z.literal(0), z.literal(1)]).optional(),
     timeFormat: z.enum(['12h', '24h']).optional(),
     focus: focusDurationsSchema.optional(),
     dailyFocusGoalMinutes: z.number().int().min(15).max(720).optional(),
     notifications: notificationPreferencesSchema.optional(),
     dashboardWidgets: z.array(dashboardWidgetSchema).max(20).optional(),
+    onboardingCompleted: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: 'Nothing to update.',

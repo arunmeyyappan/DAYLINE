@@ -1,12 +1,19 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, User as UserIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Button } from '../components/ui/Button';
+import { GoogleIcon } from '../components/ui/GoogleIcon';
 import { Field, Input } from '../components/ui/Form';
 import { useAuthStore } from '../stores/authStore';
-import { api, getErrorMessage, getFieldErrors } from '../lib/api';
+import {
+  api,
+  getErrorMessage,
+  getFieldErrors,
+  googleAuthErrorMessage,
+  googleAuthUrl,
+} from '../lib/api';
 import type { Settings, User } from '../types';
 
 interface Errors {
@@ -36,7 +43,11 @@ function passwordScore(password: string): { score: number; label: string } {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const setAuth = useAuthStore((state) => state.setAuth);
+  const oauthMessage = googleAuthErrorMessage(
+    new URLSearchParams(location.search).get('error'),
+  );
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -98,15 +109,36 @@ export default function RegisterPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {errors.form ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-3 text-[13px] font-medium leading-relaxed text-danger"
-          >
-            {errors.form}
-          </div>
-        ) : null}
+      <div className="space-y-5">
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          className="w-full"
+          onClick={() => window.location.assign(googleAuthUrl)}
+        >
+          <GoogleIcon className="h-[18px] w-[18px]" />
+          Sign up with Google
+        </Button>
+
+        <div
+          className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted/70"
+          aria-hidden="true"
+        >
+          <span className="h-px flex-1 bg-line" />
+          or use email
+          <span className="h-px flex-1 bg-line" />
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          {errors.form ?? oauthMessage ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-3 text-[13px] font-medium leading-relaxed text-danger"
+            >
+              {errors.form ?? oauthMessage}
+            </div>
+          ) : null}
 
         <Field label="Full name" htmlFor="register-name" error={errors.name}>
           <div className="relative">
@@ -209,17 +241,18 @@ export default function RegisterPage() {
           ) : null}
         </Field>
 
-        <Button type="submit" size="lg" loading={submitting} className="mt-2 w-full">
-          {submitting ? 'Creating your account…' : 'Create account'}
-          {!submitting ? <ArrowRight className="h-4 w-4" aria-hidden="true" /> : null}
-        </Button>
+          <Button type="submit" size="lg" loading={submitting} className="mt-2 w-full">
+            {submitting ? 'Creating your account…' : 'Create account'}
+            {!submitting ? <ArrowRight className="h-4 w-4" aria-hidden="true" /> : null}
+          </Button>
 
-        <p className="text-center text-[11.5px] leading-relaxed text-muted/80">
-          Your timezone is detected automatically as{' '}
-          <span className="font-medium text-muted">{detectTimezone()}</span> and can be
-          changed later in Settings.
-        </p>
-      </form>
+          <p className="text-center text-[11.5px] leading-relaxed text-muted/80">
+            Your timezone is detected automatically as{' '}
+            <span className="font-medium text-muted">{detectTimezone()}</span> and can be
+            changed later in Settings.
+          </p>
+        </form>
+      </div>
     </AuthLayout>
   );
 }

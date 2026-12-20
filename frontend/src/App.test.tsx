@@ -43,6 +43,9 @@ describe('App routing', () => {
 
     expect(await screen.findByText('Welcome back')).toBeInTheDocument();
     expect(screen.getByLabelText(/email address/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /continue with google/i }),
+    ).toBeInTheDocument();
     expect(useAuthStore.getState().status).toBe('guest');
   });
 });

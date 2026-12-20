@@ -39,7 +39,9 @@ export const updateProfileSchema = z
   });
 
 export const deleteAccountSchema = z.object({
-  password: z.string().min(1, 'Enter your password to confirm'),
+  // Password-based accounts must provide their password; Google-only accounts
+  // don't have one. The service enforces the requirement per account.
+  password: z.string().min(1, 'Enter your password to confirm').optional(),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
