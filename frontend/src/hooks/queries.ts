@@ -38,6 +38,7 @@ export interface SettingsPatch {
   dailyFocusGoalMinutes?: number;
   notifications?: Partial<NotificationPreferences>;
   dashboardWidgets?: Settings['dashboardWidgets'];
+  onboardingCompleted?: boolean;
 }
 
 function invalidate(qc: QueryClient, keys: string[][]): void {

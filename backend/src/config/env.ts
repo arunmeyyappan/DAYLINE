@@ -39,6 +39,21 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: optionalTrimmed,
   CLOUDINARY_API_KEY: optionalTrimmed,
   CLOUDINARY_API_SECRET: optionalTrimmed,
+
+  // SMTP mail transport used to deliver OTP codes. Optional: when incomplete,
+  // codes are logged to the console instead of being emailed.
+  SMTP_HOST: optionalTrimmed,
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: optionalTrimmed,
+  SMTP_PASS: optionalTrimmed,
+  SMTP_FROM_NAME: z.string().default('DAYLINE'),
+  SMTP_FROM: optionalTrimmed,
+
+  // OTP one-time password configuration.
+  OTP_LENGTH: z.coerce.number().int().min(4).max(10).default(6),
+  OTP_EXPIRES_IN_MINUTES: z.coerce.number().int().positive().default(10),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -96,5 +111,25 @@ export const env = {
     cloudName: parsed.data.CLOUDINARY_CLOUD_NAME,
     apiKey: parsed.data.CLOUDINARY_API_KEY,
     apiSecret: parsed.data.CLOUDINARY_API_SECRET,
+  },
+  smtp: {
+    configured: Boolean(
+      parsed.data.SMTP_HOST &&
+        parsed.data.SMTP_USER &&
+        parsed.data.SMTP_PASS &&
+        parsed.data.SMTP_FROM,
+    ),
+    host: parsed.data.SMTP_HOST,
+    port: parsed.data.SMTP_PORT,
+    user: parsed.data.SMTP_USER,
+    pass: parsed.data.SMTP_PASS,
+    fromName: parsed.data.SMTP_FROM_NAME,
+    from: parsed.data.SMTP_FROM,
+  },
+  otp: {
+    length: parsed.data.OTP_LENGTH,
+    expiresInMinutes: parsed.data.OTP_EXPIRES_IN_MINUTES,
+    maxAttempts: parsed.data.OTP_MAX_ATTEMPTS,
+    resendCooldownSeconds: parsed.data.OTP_RESEND_COOLDOWN_SECONDS,
   },
 };

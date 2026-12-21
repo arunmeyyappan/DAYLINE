@@ -14,12 +14,49 @@ import {
 import toast from 'react-hot-toast';
 import { cn, firstName, initials } from '../../lib/utils';
 import { useAuthStore } from '../../stores/authStore';
+import { useUpdateSettings } from '../../hooks/queries';
 import { NotificationsBell } from './NotificationsBell';
 import { ReminderWatcher } from './ReminderWatcher';
 import { ThemeToggle } from './ThemeToggle';
 import { TimerEngine } from './TimerEngine';
-import { Logo, LogoMark } from './Logo';
+import { TutorialStepper } from '../TutorialStepper';
+import { Logo, LogoLink } from './Logo';
 import { RouteFallback } from './ProtectedRoute';
+
+/** Circular profile avatar: Cloudinary photo when set, initials otherwise. */
+function UserAvatar({
+  name,
+  avatarUrl,
+  className,
+}: {
+  name: string;
+  avatarUrl: string | null | undefined;
+  className?: string;
+}) {
+  if (avatarUrl) {
+    return (
+      <img
+        src={avatarUrl}
+        alt=""
+        referrerPolicy="no-referrer"
+        className={cn(
+          'shrink-0 rounded-xl object-cover ring-1 ring-line',
+          className ?? 'h-9 w-9',
+        )}
+      />
+    );
+  }
+  return (
+    <span
+      className={cn(
+        'grid shrink-0 place-items-center rounded-xl bg-accent/12 text-[12px] font-semibold text-accent',
+        className ?? 'h-9 w-9',
+      )}
+    >
+      {initials(name)}
+    </span>
+  );
+}
 
 interface NavItem {
   to: string;
@@ -109,9 +146,7 @@ function Sidebar() {
 
         <div className="rounded-2xl border border-line bg-surface p-3 shadow-soft">
           <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent/12 text-[12px] font-semibold text-accent">
-              {initials(user.name)}
-            </span>
+            <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-ink">
                 {user.name}
@@ -138,32 +173,23 @@ function Sidebar() {
 
 function MobileHeader() {
   const user = useAuthStore((state) => state.user);
-  const location = useLocation();
-  const title =
-    NAV_ITEMS.find((item) =>
-      item.end
-        ? location.pathname === item.to
-        : location.pathname.startsWith(item.to),
-    )?.label ??
-    (location.pathname.startsWith('/settings') ? 'Settings' : 'DAYLINE');
 
   return (
     <header className="glass sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-4 py-2.5 lg:hidden">
-      <Link to="/" className="flex min-w-0 items-center gap-2.5" aria-label="DAYLINE home">
-        <LogoMark size={32} />
-        <span className="truncate text-[13px] font-semibold tracking-[0.18em] text-ink">
-          {title === 'Overview' ? 'DAYLINE' : title.toUpperCase()}
-        </span>
-      </Link>
+      <LogoLink size={32} />
       <div className="flex items-center gap-0.5">
         <ThemeToggle />
         <NotificationsBell />
         <Link
           to="/settings"
           aria-label="Open settings"
-          className="ml-1 grid h-8 w-8 place-items-center rounded-xl bg-accent/12 text-[11px] font-semibold text-accent"
+          className="ml-1 overflow-hidden rounded-xl"
         >
-          {user ? initials(user.name) : 'D'}
+          <UserAvatar
+            name={user?.name ?? 'DAYLINE'}
+            avatarUrl={user?.avatarUrl}
+            className="h-8 w-8 text-[11px]"
+          />
         </Link>
       </div>
     </header>
@@ -212,7 +238,15 @@ function MobileNav() {
 
 export function AppShell() {
   const user = useAuthStore((state) => state.user);
+  const settings = useAuthStore((state) => state.settings);
+  const updateSettings = useUpdateSettings();
   const location = useLocation();
+
+  // First-run product tour: shown until the user finishes or skips it.
+  const showTutorial = Boolean(settings && !settings.onboardingCompleted);
+  const completeTutorial = () => {
+    updateSettings.mutate({ onboardingCompleted: true });
+  };
 
   const hour = new Date().getHours();
   const greeting =
@@ -220,6 +254,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-dvh bg-bg">
+      {showTutorial && <TutorialStepper onComplete={completeTutorial} />}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"

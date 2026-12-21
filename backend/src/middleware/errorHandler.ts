@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
+import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { env } from '../config/env';
 import { AppError } from '../utils/AppError';
@@ -50,6 +51,26 @@ export function errorHandler(
     status = 400;
     code = 'BAD_REQUEST';
     message = 'The request contained an invalid identifier.';
+  } else if (error instanceof MulterError) {
+    if (error.code === 'LIMIT_FILE_SIZE') {
+      status = 413;
+      code = 'FILE_TOO_LARGE';
+      message = 'That file is too large. Please choose an image under 5 MB.';
+    } else {
+      status = 422;
+      code = 'UPLOAD_REJECTED';
+      message = 'That file could not be uploaded. Please choose a JPEG, PNG, WebP or GIF image.';
+    }
+  } else if (
+    error instanceof SyntaxError &&
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    (error as { status?: number }).status === 400
+  ) {
+    status = 400;
+    code = 'BAD_REQUEST';
+    message = 'The request body could not be parsed as JSON.';
   } else if (
     typeof error === 'object' &&
     error !== null &&

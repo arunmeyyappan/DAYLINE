@@ -1,73 +1,109 @@
-import { Router, Request, Response } from 'express';
-import { upload } from '../utils/cloudinaryConfig';
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import { MulterError } from 'multer';
 import { User } from '../models';
-import { requireAuth } from '../middleware/auth';
+import { getUser, requireAuth } from '../middleware/auth';
 import { AppError } from '../utils/AppError';
+import { sendSuccess } from '../utils/response';
+import { asyncHandler } from '../utils/asyncHandler';
+import { destroyCloudinaryAsset, upload } from '../utils/cloudinaryConfig';
 
 const router = Router();
 
+interface UploadedAvatar {
+  secure_url: string;
+  public_id: string;
+}
+
+/**
+ * Multer middleware wrapper: keeps MulterError codes (file too large, wrong
+ * field) for the global handler, but converts Cloudinary/network failures
+ * (e.g. a 403 from restricted API-key permissions) into a clear 502 message
+ * instead of an opaque 500.
+ */
+function uploadAvatarField(req: Request, res: Response, next: NextFunction): void {
+  upload.single('image')(req, res, (error?: unknown) => {
+    if (error) {
+      if (error instanceof MulterError || error instanceof AppError) {
+        next(error);
+        return;
+      }
+      next(
+        new AppError(
+          502,
+          'AVATAR_UPLOAD_FAILED',
+          'We could not save your photo to Cloudinary. Check that the Cloudinary API key has upload permissions, then try again.',
+        ),
+      );
+      return;
+    }
+    next();
+  });
+}
+
 /**
  * POST /api/avatar/upload
- * 
- * Expects a multipart/form-data upload with a single file field named 'image'.
- * Returns the secure URL of the uploaded avatar.
+ *
+ * Multipart/form-data upload with a single file field named 'image'.
+ * Images only (jpeg/png/webp/gif), max 5 MB. Replaces any existing avatar;
+ * the previous Cloudinary asset is removed on a best-effort basis.
  */
-router.post('/upload', requireAuth, upload.single('image'), async (req: Request, res: Response) => {
-  try {
-    if (!req.file) {
+router.post(
+  '/upload',
+  requireAuth,
+  uploadAvatarField,
+  asyncHandler(async (req, res) => {
+    const file = req.file as UploadedAvatar | undefined;
+    if (!file?.secure_url || !file.public_id) {
       throw AppError.badRequest('No image file provided.');
     }
 
-    const file = req.file as any; // CloudinaryStorage adds secure_url/public_id
-    const user = await User.findById(req.user?.id).select('+avatarUrl +avatarPublicId');
+    const userId = getUser(req).id;
+    const user = await User.findById(userId);
     if (!user) {
-      throw AppError.unauthorized('User not found.');
+      throw AppError.unauthorized('This account no longer exists.');
     }
 
-    // Update user's avatar URL and public ID.
+    const previousPublicId = user.avatarPublicId;
     user.avatarUrl = file.secure_url;
     user.avatarPublicId = file.public_id;
     await user.save();
 
-    res.json({
-      success: true,
-      data: { avatarUrl: user.avatarUrl },
-    });
-  } catch (error: any) {
-    const status = error.status ?? 500;
-    const code = error.code ?? 'INTERNAL_ERROR';
-    const message = error.message ?? 'Avatar upload failed. Please try again.';
-    res.status(status).json({ success: false, error: { code, message } });
-  }
-});
-
-/**
- * POST /api/avatar/remove
- * 
- * Removes the user's Cloudinary avatar URL and public ID from the DB.
- * The Cloudinary asset is not deleted server-side to avoid unnecessary charges.
- */
-router.post('/remove', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const user = await User.findById(req.user?.id).select('+avatarPublicId');
-    if (!user || !user.avatarPublicId) {
-      throw AppError.notFound('No avatar found for this account.');
+    // Clean up the replaced asset without blocking the response.
+    if (previousPublicId && previousPublicId !== file.public_id) {
+      void destroyCloudinaryAsset(previousPublicId);
     }
 
+    sendSuccess(res, { avatarUrl: user.avatarUrl });
+  }),
+);
+
+/**
+ * DELETE /api/avatar
+ *
+ * Removes the user's avatar: deletes the Cloudinary asset (best effort) and
+ * clears the stored URL/public id.
+ */
+router.delete(
+  '/',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const userId = getUser(req).id;
+    const user = await User.findById(userId);
+    if (!user) {
+      throw AppError.unauthorized('This account no longer exists.');
+    }
+
+    const publicId = user.avatarPublicId;
     user.avatarUrl = undefined;
     user.avatarPublicId = undefined;
     await user.save();
 
-    res.json({
-      success: true,
-      data: { avatarUrl: null },
-    });
-  } catch (error: any) {
-    const status = error.status ?? 500;
-    const code = error.code ?? 'INTERNAL_ERROR';
-    const message = error.message ?? 'Avatar removal failed. Please try again.';
-    res.status(status).json({ success: false, error: { code, message } });
-  }
-});
+    if (publicId) {
+      void destroyCloudinaryAsset(publicId);
+    }
+
+    sendSuccess(res, { avatarUrl: null });
+  }),
+);
 
 export default router;

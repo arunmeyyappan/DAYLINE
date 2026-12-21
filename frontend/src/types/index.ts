@@ -24,8 +24,6 @@ export type WidgetId =
   | 'summary'
   | 'notes';
 
-export type ThemeMode = 'light' | 'dark' | 'system';
-
 export type SettingsTheme =
   | 'light'
   | 'dark'
@@ -34,6 +32,9 @@ export type SettingsTheme =
   | 'ocean'
   | 'midnight';
 
+/** Legacy alias kept for compatibility; prefer SettingsTheme. */
+export type ThemeMode = SettingsTheme;
+
 export type TimeFormat = '12h' | '24h';
 
 export interface User {
@@ -41,6 +42,10 @@ export interface User {
   name: string;
   email: string;
   timezone: string;
+  /** False for Google-only accounts (no password set). */
+  hasPassword: boolean;
+  /** Cloudinary URL of the profile photo, or null when none is set. */
+  avatarUrl: string | null;
   createdAt: string;
 }
 
@@ -73,6 +78,8 @@ export interface Settings {
   dailyFocusGoalMinutes: number;
   notifications: NotificationPreferences;
   dashboardWidgets: DashboardWidgetPreference[];
+  /** True once the user finishes or skips the first-run product tour. */
+  onboardingCompleted: boolean;
 }
 
 export interface Project {

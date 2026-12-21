@@ -60,6 +60,97 @@
 }
 
 /* ---------------------------------------------------------------------------
+   Extra themes — applied via <html data-theme="...">.
+   `html[data-theme=…]` (0,1,1) wins over :root (0,1,0) and .dark (0,1,0),
+   so these palettes override both base schemes. The .dark class is still
+   toggled for midnight so dark-mode component styles stay consistent.
+   --------------------------------------------------------------------------- */
+
+/* Sunrise — warm, bright, sun-gradient palette (light base) */
+html[data-theme='sunrise'] {
+  color-scheme: light;
+
+  --bg: 255 247 237;
+  --surface: 255 252 247;
+  --surface-2: 255 238 219;
+  --ink: 64 40 18;
+  --muted: 158 122 82;
+  --accent: 234 88 12;
+  --accent-2: 249 115 22;
+  --success: 22 163 74;
+  --warning: 217 119 6;
+  --danger: 220 38 38;
+
+  --line: #f4e1c8;
+  --line-strong: #e9cda9;
+
+  --shadow-soft: 0 1px 2px rgba(120, 70, 20, 0.05), 0 10px 28px -16px rgba(160, 90, 20, 0.18);
+  --shadow-lift: 0 2px 4px rgba(120, 70, 20, 0.05), 0 22px 48px -20px rgba(160, 90, 20, 0.28);
+
+  --glass-bg: rgba(255, 251, 244, 0.75);
+  --glass-border: rgba(240, 219, 192, 0.9);
+  --overlay: rgba(74, 40, 10, 0.36);
+
+  --ring-track: #f7e5cd;
+}
+
+/* Ocean — cool, calm blue palette (light base) */
+html[data-theme='ocean'] {
+  color-scheme: light;
+
+  --bg: 235 244 250;
+  --surface: 255 255 255;
+  --surface-2: 223 237 246;
+  --ink: 12 42 62;
+  --muted: 92 122 143;
+  --accent: 14 116 144;
+  --accent-2: 56 189 248;
+  --success: 13 148 136;
+  --warning: 202 138 4;
+  --danger: 225 29 72;
+
+  --line: #d3e5f0;
+  --line-strong: #b9d4e6;
+
+  --shadow-soft: 0 1px 2px rgba(10, 50, 80, 0.04), 0 10px 28px -16px rgba(10, 60, 100, 0.16);
+  --shadow-lift: 0 2px 4px rgba(10, 50, 80, 0.05), 0 22px 48px -20px rgba(10, 60, 100, 0.26);
+
+  --glass-bg: rgba(244, 250, 254, 0.75);
+  --glass-border: rgba(205, 228, 242, 0.9);
+  --overlay: rgba(4, 32, 52, 0.36);
+
+  --ring-track: #dcebf4;
+}
+
+/* Midnight — deep night-sky palette (dark base) */
+html[data-theme='midnight'] {
+  color-scheme: dark;
+
+  --bg: 10 10 26;
+  --surface: 18 18 42;
+  --surface-2: 26 26 56;
+  --ink: 235 236 255;
+  --muted: 140 143 185;
+  --accent: 129 140 248;
+  --accent-2: 99 102 241;
+  --success: 52 211 153;
+  --warning: 251 191 36;
+  --danger: 248 113 113;
+
+  --line: rgba(140, 150, 255, 0.12);
+  --line-strong: rgba(140, 150, 255, 0.2);
+
+  --shadow-soft: 0 1px 1px rgba(0, 0, 10, 0.4), 0 16px 36px -20px rgba(0, 0, 20, 0.7);
+  --shadow-lift: 0 2px 4px rgba(0, 0, 10, 0.45), 0 28px 60px -24px rgba(0, 0, 20, 0.85);
+
+  --glass-bg: rgba(14, 14, 36, 0.75);
+  --glass-border: rgba(140, 150, 255, 0.12);
+  --overlay: rgba(2, 2, 12, 0.64);
+
+  --ring-track: #232345;
+}
+
+/* ---------------------------------------------------------------------------
    Base
    --------------------------------------------------------------------------- */
 @layer base {

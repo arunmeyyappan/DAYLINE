@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { env } from '../config/env';
 
 const timezoneSchema = z
   .string()
@@ -44,5 +45,24 @@ export const deleteAccountSchema = z.object({
   password: z.string().min(1, 'Enter your password to confirm').optional(),
 });
 
+export const otpPurposeSchema = z.enum(['register']);
+
+export const sendOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  purpose: otpPurposeSchema.default('register'),
+});
+
+export const verifyOtpSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  code: z
+    .string()
+    .trim()
+    .length(env.otp.length, `Enter the ${env.otp.length}-digit code`)
+    .regex(/^\d+$/, 'Enter a valid numeric code'),
+  purpose: otpPurposeSchema,
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type SendOtpInput = z.infer<typeof sendOtpSchema>;
+export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;

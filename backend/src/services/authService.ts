@@ -14,6 +14,7 @@ import { AppError } from '../utils/AppError';
 import type { LoginInput, RegisterInput } from '../validators/authValidators';
 import { createNotification } from './notificationService';
 import { getSettings, serialiseSettings } from './settingsService';
+import { startRegistrationOtp } from './otpService';
 
 const SALT_ROUNDS = 12;
 
@@ -25,6 +26,7 @@ export function serialiseUser(user: {
   timezone: string;
   createdAt: Date;
   passwordHash?: string;
+  avatarUrl?: string;
 }) {
   return {
     id: user.id ?? String(user._id),
@@ -32,6 +34,7 @@ export function serialiseUser(user: {
     email: user.email,
     timezone: user.timezone,
     hasPassword: Boolean(user.passwordHash),
+    avatarUrl: user.avatarUrl ?? null,
     createdAt: user.createdAt,
   };
 }
@@ -49,18 +52,66 @@ async function provisionWorkspace(userId: string) {
   return settings;
 }
 
-export async function registerUser(input: RegisterInput) {
-  const existing = await User.exists({ email: input.email });
-  if (existing) {
+/**
+ * Starts registration: validates the email is free, hashes the password and
+ * stores the pending account alongside the emailed OTP. No User row is created
+ * until the OTP is verified.
+ */
+export async function startRegistration(input: RegisterInput) {
+  const email = input.email.trim().toLowerCase();
+  const existing = await User.findOne({ email }).select(
+    '+passwordHash emailVerified googleId',
+  );
+
+  // Already-verified or Google-linked accounts cannot be registered again.
+  if (existing && (existing.emailVerified || existing.googleId)) {
     throw AppError.conflict('An account with that email already exists.');
   }
 
   const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
-  const user = await User.create({
+  return startRegistrationOtp({
     name: input.name,
-    email: input.email,
+    email,
     passwordHash,
     timezone: input.timezone ?? 'UTC',
+  });
+}
+
+/** Creates (or completes a legacy unverified) account after OTP verification. */
+export async function completeRegistration(pending: {
+  email: string;
+  name: string;
+  passwordHash: string;
+  timezone: string;
+}) {
+  const email = pending.email.trim().toLowerCase();
+  const existing = await User.findOne({ email }).select('+passwordHash');
+
+  if (existing) {
+    if (existing.googleId) {
+      throw AppError.conflict(
+        'That email is linked to a Google account. Continue with Google instead.',
+      );
+    }
+    if (existing.emailVerified) {
+      throw AppError.conflict('An account with that email already exists. Please sign in.');
+    }
+    // Complete a legacy account that never finished email verification.
+    existing.name = pending.name;
+    existing.passwordHash = pending.passwordHash;
+    existing.timezone = pending.timezone;
+    existing.emailVerified = true;
+    await existing.save();
+    const settings = await getSettings(existing.id);
+    return { user: serialiseUser(existing), settings: serialiseSettings(settings) };
+  }
+
+  const user = await User.create({
+    name: pending.name,
+    email,
+    passwordHash: pending.passwordHash,
+    timezone: pending.timezone,
+    emailVerified: true,
   });
 
   const settings = await provisionWorkspace(user.id);

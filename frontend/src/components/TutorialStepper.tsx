@@ -1,174 +1,302 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  CalendarDays,
+  Check,
+  ListTodo,
+  Palette,
+  Sparkles,
+  Timer,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import { cn } from '../lib/utils';
 
 interface TutorialStep {
-  id: number;
+  id: string;
+  icon: LucideIcon;
   title: string;
   subtitle: string;
   description: string;
-  iconSvg: string;
+  tips: string[];
 }
 
 const STEPS: TutorialStep[] = [
   {
-    id: 1,
-    title: 'Plan Your Day',
-    subtitle: 'In one clear view',
+    id: 'welcome',
+    icon: Sparkles,
+    title: 'Welcome to DAYLINE',
+    subtitle: 'Your day, in one calm place',
     description:
-      'Tasks, schedule and notes sit together so nothing slips through. Set due times, priorities, and projects to stay organized.',
-    iconSvg:
-      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="9.5" r="3.4"/><path d="M3.5 16.5h17"/><path d="M7.5 20h9"/><path d="M7.5 20h9" opacity="0.55"/></svg>',
+      'DAYLINE brings your tasks, calendar, focus timer and progress insights into a single quiet workspace. Let us show you around — it takes about a minute.',
+    tips: [
+      'Everything you see is built from your own real activity.',
+      'You can replay this tour anytime from Settings → About.',
+    ],
   },
   {
-    id: 2,
-    title: 'Focus That Survives Real Life',
-    subtitle: 'Your timer is saved server-side',
+    id: 'tasks',
+    icon: ListTodo,
+    title: 'Tasks that stay quiet',
+    subtitle: 'Plan what matters today',
     description:
-      'Start a focus session and it keeps counting across reloads. Pause, resume, or cancel — your progress is never lost.',
-    iconSvg:
-      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="9.5" r="3.4"/><path d="M3.5 16.5h17"/><path d="M7.5 20h9"/><path d="M7.5 20h9" opacity="0.55"/></svg>',
+      'Capture tasks with due dates, priorities, categories and projects. The Today, Upcoming, Overdue and Completed views keep the list calm and ordered.',
+    tips: [
+      'Recurring tasks generate their next occurrence automatically when completed.',
+      'Subtasks and tags help you break big work into small steps.',
+    ],
   },
   {
-    id: 3,
-    title: 'Insights From Your Real Activity',
-    subtitle: 'Analytics built only from what you complete',
+    id: 'calendar',
+    icon: CalendarDays,
+    title: 'Calendar & timeline',
+    subtitle: 'See your week at a glance',
     description:
-      'Productivity score, focus minutes, tasks completed and streaks — everything is derived from your actual data. Empty periods stay empty.',
-    iconSvg:
-      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><line x1="12" y1="15" x2="12" y2="18"/><line x1="9" y1="9" x2="15" y2="9"/></svg>',
+      'Add events with reminders, then switch to the day timeline to see how your meetings and focus blocks fit together. Times snap to 15-minute steps.',
+    tips: [
+      'Events can carry a category colour so your month reads at a glance.',
+      'Reminders appear as in-app toasts while DAYLINE is open.',
+    ],
   },
   {
-    id: 4,
-    title: 'Calendar & Timeline',
-    subtitle: 'Month view and day timeline',
+    id: 'focus',
+    icon: Timer,
+    title: 'A focus timer built for depth',
+    subtitle: 'It survives reloads and real life',
     description:
-      'Visualize your month at a glance, track events, and see how your focus sessions map to your day. 15-minute snapping for precise planning.',
-    iconSvg:
-      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/></svg>',
+      'Start a focus session tied to any task. Sessions are stored with real timestamps on the server, so closing the tab, sleeping your device or switching phones never loses progress.',
+    tips: [
+      'Pause, resume or cancel — the timer always knows the truth.',
+      'Completing your daily focus goal creates a celebration notification.',
+    ],
+  },
+  {
+    id: 'analytics',
+    icon: BarChart3,
+    title: 'Insights from real activity',
+    subtitle: 'Only what you actually did',
+    description:
+      'Analytics blend task completion with focus minutes into a daily productivity score, streaks and category breakdowns. Empty periods stay honestly empty.',
+    tips: [
+      'Compare any date range up to one year.',
+      'The score updates automatically as your focus goal changes.',
+    ],
+  },
+  {
+    id: 'personalise',
+    icon: Palette,
+    title: 'Make it yours',
+    subtitle: 'Six themes and fine-grained settings',
+    description:
+      'Pick from Light, Dark, System, Sunrise, Ocean and Midnight themes. Set week start, clock format, focus durations, reminders, dashboard layout and export your data anytime.',
+    tips: [
+      'Themes and preferences sync to your account across devices.',
+      'Your profile photo lives in Settings → Profile.',
+    ],
   },
 ];
 
-export function TutorialStepper({
-  onClose,
-  onComplete,
-}: {
-  onClose: () => void;
+interface TutorialStepperProps {
+  /** Called when the user finishes or skips the tour. */
   onComplete: () => void;
-}) {
+}
+
+/**
+ * First-run product tour: a themed modal with Prev / Next / Skip controls,
+ * step dots, a progress bar and keyboard support (← → Esc).
+ */
+export function TutorialStepper({ onComplete }: TutorialStepperProps) {
   const [stepIndex, setStepIndex] = useState(0);
-  const [showEnd, setShowEnd] = useState(false);
+  const [direction, setDirection] = useState(1);
 
-  useEffect(() => {
-    if (stepIndex >= STEPS.length - 1) {
-      setShowEnd(true);
+  const isLast = stepIndex === STEPS.length - 1;
+  const step = STEPS[stepIndex];
+  const Icon = step.icon;
+
+  const goNext = useCallback(() => {
+    if (isLast) {
+      onComplete();
+      return;
     }
-  }, [stepIndex]);
+    setDirection(1);
+    setStepIndex((index) => Math.min(index + 1, STEPS.length - 1));
+  }, [isLast, onComplete]);
 
-  const prevStep = () => {
-    if (stepIndex > 0) setStepIndex(stepIndex - 1);
-  }
+  const goPrev = useCallback(() => {
+    setDirection(-1);
+    setStepIndex((index) => Math.max(index - 1, 0));
+  }, []);
 
-  const nextStep = () => {
-    if (stepIndex < STEPS.length - 1) setStepIndex(stepIndex + 1);
-    else onComplete();
-  }
-
-  const handleSkip = () => {
-    onComplete();
-  }
-
-  const current = STEPS[stepIndex];
+  // Keyboard navigation: arrows move between steps, Escape skips.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        goNext();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        goPrev();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        onComplete();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goNext, goPrev, onComplete]);
 
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
-      <div
-        className="bg-white rounded-2xl w-full max-w-md mx-6 p-8 shadow-2xl border border-line animate-in fade-in-0"
-      >
-        <div className="flex items-start justify-between gap-4 pb-6">
-          {stepIndex > 0 && (
-            <button onClick={prevStep} className="text-muted/60 hover:text-ink transition-colors" aria-label="Previous step">
-              left
-            </button>
-          )}
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="DAYLINE product tour"
+    >
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-[var(--overlay)] backdrop-blur-sm" aria-hidden="true" />
 
-          {showEnd ? (
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          ) : (
-            <button
-              onClick={handleSkip}
-              className="text-muted/60 hover:text-ink transition-colors absolute right-4 top-4"
-              aria-label="Skip tutorial"
-            >
-              ✕
-            </button>
-          )}
+      <motion.div
+        initial={{ opacity: 0, y: 24, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-line bg-surface shadow-[var(--shadow-lift)]"
+      >
+        {/* Progress bar */}
+        <div className="h-1 w-full bg-surface2" aria-hidden="true">
+          <motion.div
+            className="h-full bg-accent"
+            initial={false}
+            animate={{ width: `${((stepIndex + 1) / STEPS.length) * 100}%` }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          />
         </div>
 
-        <div className="text-center">
-          <div className="mb-6">
-            <span dangerouslySetInnerHTML={{ __html: current.iconSvg }} />
+        <div className="p-6 sm:p-8">
+          {/* Header row: step counter + skip */}
+          <div className="mb-6 flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+              Step {stepIndex + 1} of {STEPS.length}
+            </span>
+            <button
+              type="button"
+              onClick={onComplete}
+              className="grid h-8 w-8 place-items-center rounded-xl text-muted transition-colors hover:bg-surface2 hover:text-ink"
+              aria-label="Skip tutorial"
+              title="Skip tutorial"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
 
-          <h2 className="text-2xl font-semibold tracking-tight text-ink mb-2">
-            {current.title}
-          </h2>
+          {/* Animated step content */}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={step.id}
+              initial={{ opacity: 0, x: direction * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: direction * -24 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-accent/12 text-accent">
+                <Icon className="h-7 w-7" aria-hidden="true" />
+              </span>
 
-          <p className="text-muted/60 mb-6 leading-relaxed">
-            {current.description}
-          </p>
+              <h2 className="text-[22px] font-bold tracking-tight text-ink">
+                {step.title}
+              </h2>
+              <p className="mt-1 text-[13px] font-medium text-accent">
+                {step.subtitle}
+              </p>
 
-          <div className="flex gap-3 pt-4">
-            {stepIndex > 0 && (
-              <button onClick={prevStep} className="flex-1 rounded-border border border-line px-4 py-2 text-sm font-medium text-muted hover:bg-surface2 hover:text-ink transition-colors">
+              <p className="mt-3 text-[14px] leading-relaxed text-muted">
+                {step.description}
+              </p>
+
+              <ul className="mt-4 space-y-2">
+                {step.tips.map((tip) => (
+                  <li key={tip} className="flex items-start gap-2 text-[12.5px] leading-relaxed text-muted">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+                    <span>{tip}</span>
+                  </li>
+                ))}
+              </ul>
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Step dots */}
+          <div className="mt-6 flex items-center justify-center gap-1.5" aria-hidden="true">
+            {STEPS.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setDirection(index > stepIndex ? 1 : -1);
+                  setStepIndex(index);
+                }}
+                className={cn(
+                  'h-1.5 rounded-full transition-all duration-300',
+                  index === stepIndex
+                    ? 'w-6 bg-accent'
+                    : index < stepIndex
+                      ? 'w-1.5 bg-accent/40'
+                      : 'w-1.5 bg-line-strong',
+                )}
+                aria-label={`Go to step ${index + 1}: ${item.title}`}
+              />
+            ))}
+          </div>
+
+          {/* Controls */}
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={onComplete}
+              className="rounded-xl px-3 py-2 text-[13px] font-medium text-muted transition-colors hover:bg-surface2 hover:text-ink"
+            >
+              Skip tour
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={goPrev}
+                disabled={stepIndex === 0}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-xl border border-line px-4 py-2 text-[13px] font-medium transition-colors',
+                  stepIndex === 0
+                    ? 'cursor-not-allowed text-muted/40'
+                    : 'text-ink hover:border-line-strong hover:bg-surface2',
+                )}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Prev
               </button>
-            )}
 
-            <button
-              onClick={nextStep}
-              className="flex-1 rounded-border bg-accent text-white px-4 py-2 text-sm font-medium transition-colors hover:brightness-[1.06]"
-            >
-              {stepIndex < STEPS.length - 1 ? 'Next' : 'Get Started'}
-            </button>
+              <button
+                type="button"
+                onClick={goNext}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-5 py-2 text-[13px] font-semibold text-white shadow-[0_10px_24px_-10px_rgb(var(--accent)/0.7)] transition-all hover:brightness-[1.06] active:scale-[0.97] dark:text-[#0d0b1a]"
+              >
+                {isLast ? (
+                  <>
+                    Start using DAYLINE
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    Next
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
-
-        <div className="mt-8 flex justify-between">
-          {stepIndex > 0 && (
-            <button
-              onClick={handleSkip}
-              className="text-sm font-medium text-muted/60 hover:text-ink transition-colors"
-              aria-label="Skip tutorial"
-            >
-              Skip
-            </button>
-          )}
-
-          {showEnd ? (
-            <button
-              onClick={onClose}
-              className="text-sm font-medium text-accent hover:underline"
-              aria-label="Close tutorial"
-            >
-              Not now
-            </button>
-          ) : (
-            <button
-              onClick={nextStep}
-              className="ml-2 rounded-border bg-accent text-white px-4 py-2 text-sm font-medium transition-colors hover:brightness-[1.06]"
-            >
-              Next
-            </button>
-          )}
-        </div>
-      </div>
+      </motion.div>
     </div>
   );
 }
+

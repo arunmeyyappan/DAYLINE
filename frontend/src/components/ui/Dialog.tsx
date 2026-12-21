@@ -48,6 +48,15 @@ export function Dialog({
   const titleId = useId();
   const descriptionId = useId();
 
+  // Keep the latest onClose in a ref so the focus-management effect below only
+  // runs when `open` changes. Depending on `onClose` directly re-ran the effect
+  // on every parent render (e.g. each keystroke in a controlled input), which
+  // restored focus outside the dialog and then moved it to the close button.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return undefined;
 
@@ -65,7 +74,7 @@ export function Dialog({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key === 'Tab' && panelRef.current) {
@@ -92,7 +101,7 @@ export function Dialog({
       document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (typeof document === 'undefined') return null;
 

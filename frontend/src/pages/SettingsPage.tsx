@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
   Bell,
   BellRing,
+  Camera,
   Check,
   Database,
   Download,
@@ -50,9 +51,9 @@ import type {
   NotificationPreferences,
   Project,
   Settings,
+  SettingsTheme,
   Task,
   TaskStats,
-  ThemeMode,
   TimeFormat,
   User as UserType,
 } from '../types';
@@ -117,6 +118,9 @@ function SectionCard({ id, icon: Icon, title, description, children, footer, cla
 /* Profile                                                                    */
 /* -------------------------------------------------------------------------- */
 
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const ALLOWED_AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
 function ProfileSection() {
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
@@ -126,6 +130,55 @@ function ProfileSection() {
   const [timezone, setTimezone] = useState(user?.timezone ?? 'UTC');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarRemoving, setAvatarRemoving] = useState(false);
+
+  const handleAvatarChosen = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Reset so selecting the same file again still fires onChange.
+    event.target.value = '';
+    if (!file || !user) return;
+
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+      toast.error('Please choose a JPEG, PNG, WebP or GIF image.');
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      toast.error('That image is too large. Please choose one under 5 MB.');
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      const result = await api.upload<{ avatarUrl: string | null }>(
+        '/avatar/upload',
+        formData,
+      );
+      setUser({ ...user, avatarUrl: result.avatarUrl });
+      toast.success('Profile photo updated.');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    if (!user?.avatarUrl || avatarRemoving) return;
+    setAvatarRemoving(true);
+    try {
+      await api.delete<{ avatarUrl: null }>('/avatar');
+      setUser({ ...user, avatarUrl: null });
+      toast.success('Profile photo removed.');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setAvatarRemoving(false);
+    }
+  };
 
   const detected = useMemo(() => detectTimezone(), []);
   const timezoneOptions = useMemo(
@@ -180,6 +233,59 @@ function ProfileSection() {
       description="Your name and timezone. The timezone decides when “today” starts for tasks, streaks and analytics."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        {/* Profile photo */}
+        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface2/30 p-4">
+          {user?.avatarUrl ? (
+            <img
+              src={user.avatarUrl}
+              alt="Your profile photo"
+              referrerPolicy="no-referrer"
+              className="h-16 w-16 shrink-0 rounded-2xl object-cover ring-1 ring-line"
+            />
+          ) : (
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-accent/12 text-[20px] font-semibold text-accent">
+              {user ? user.name.trim().charAt(0).toUpperCase() : '?'}
+            </span>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-ink">Profile photo</p>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
+              JPEG, PNG, WebP or GIF · up to 5 MB. Stored securely via Cloudinary and
+              shown across DAYLINE.
+            </p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept={ALLOWED_AVATAR_TYPES.join(',')}
+                className="hidden"
+                onChange={(event) => void handleAvatarChosen(event)}
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={avatarUploading}
+                onClick={() => avatarInputRef.current?.click()}
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                {user?.avatarUrl ? 'Change photo' : 'Upload photo'}
+              </Button>
+              {user?.avatarUrl ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={avatarRemoving}
+                  onClick={() => void handleAvatarRemove()}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" htmlFor="settings-name" error={errors.name} required>
             <Input
@@ -274,7 +380,7 @@ function ProfileSection() {
 /* -------------------------------------------------------------------------- */
 
 const THEME_CARDS: Array<{
-  value: ThemeMode;
+  value: SettingsTheme;
   label: string;
   description: string;
   icon: LucideIcon;
@@ -300,6 +406,27 @@ const THEME_CARDS: Array<{
     description: 'Follows your device setting.',
     icon: Monitor,
     preview: { background: 'linear-gradient(90deg, #F5F5F7 50%, #090B12 50%)', panel: 'linear-gradient(90deg, #FFFFFF 50%, #141620 50%)', accent: '#8B78F6', line: 'rgba(128,128,140,0.35)' },
+  },
+  {
+    value: 'sunrise',
+    label: 'Sunrise',
+    description: 'Bright like sun gradient.',
+    icon: Sun,
+    preview: { background: 'linear-gradient(135deg, #ff8c00 0%, #ffd200 100%)', panel: '#FFF8E1', accent: '#FF6B6B', line: '#FFEAA7' },
+  },
+  {
+    value: 'ocean',
+    label: 'Ocean',
+    description: 'Cool blue waters, calm and steady.',
+    icon: Moon,
+    preview: { background: 'linear-gradient(135deg, #2c3e50 0%, #4ca1af 100%)', panel: '#E8F6FF', accent: '#17a2b8', line: '#AED6F1' },
+  },
+  {
+    value: 'midnight',
+    label: 'Midnight',
+    description: 'Deep night sky, focus-oriented dark mode.',
+    icon: Moon,
+    preview: { background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)', panel: '#111111', accent: '#f5f5f5', line: '#4a4a4a' },
   },
 ];
 
@@ -350,10 +477,10 @@ function AppearanceSection() {
   const settings = useAuthStore((state) => state.settings);
   const themeMode = useThemeStore((state) => state.mode);
   const updateSettings = useUpdateSettings();
-  const [themeSaving, setThemeSaving] = useState<ThemeMode | null>(null);
+  const [themeSaving, setThemeSaving] = useState<SettingsTheme | null>(null);
   const [preferenceSaving, setPreferenceSaving] = useState(false);
 
-  const selectTheme = async (mode: ThemeMode) => {
+  const selectTheme = async (mode: SettingsTheme) => {
     if (themeSaving) return;
     if (mode === themeMode && mode === settings?.theme) return;
     const previousMode = useThemeStore.getState().mode;
@@ -1372,6 +1499,8 @@ function AccountSection() {
 /* -------------------------------------------------------------------------- */
 
 function AboutSection() {
+  const updateSettings = useUpdateSettings();
+
   return (
     <SectionCard
       icon={Info}
@@ -1414,6 +1543,23 @@ function AboutSection() {
           Recharts and an Express + MongoDB API. Ambience sounds are generated locally with the
           Web Audio API.
         </p>
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={updateSettings.isPending}
+          onClick={() =>
+            updateSettings.mutate(
+              { onboardingCompleted: false },
+              {
+                onSuccess: () =>
+                  toast.success('Product tour restarted — enjoy the tour!'),
+              },
+            )
+          }
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          Replay product tour
+        </Button>
       </div>
     </SectionCard>
   );

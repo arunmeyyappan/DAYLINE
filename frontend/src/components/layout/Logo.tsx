@@ -1,5 +1,6 @@
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '../../lib/utils';
+import { useAuthStore } from '../../stores/authStore';
 
 export function LogoMark({ size = 36, className }: { size?: number; className?: string }) {
   return (
@@ -38,13 +39,13 @@ interface LogoProps {
 
 /** Logo component.
  *  On click:
- *  - If user is authenticated: navigates to '/' (overview page)
- *  - If user is NOT authenticated: navigates to '/login' with current page state
+ *  - If user is authenticated: links to '/' (Overview page)
+ *  - If user is NOT authenticated: links to '/login' with current page state
  */
 export function Logo({ compact = false, className }: LogoProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const auth = typeof window !== 'undefined' && localStorage.getItem('dayline_token') !== null;
+  const auth = useAuthStore((state) => state.status === 'authenticated');
 
   const handleClick = () => {
     if (auth) {
@@ -73,5 +74,34 @@ export function Logo({ compact = false, className }: LogoProps) {
         DAYLINE
       </span>
     </div>
+  );
+}
+
+/** Logo as a Link wrapper for direct navigation.
+ *  Used in places where we want a simple <Link> element (e.g. mobile header).
+ */
+export function LogoLink({ compact = false, size = 36, className }: LogoProps & { size?: number }) {
+  const auth = useAuthStore((state) => state.status === 'authenticated');
+
+  return (
+    <Link
+      to={auth ? '/' : '/login'}
+      replace
+      className="flex items-center gap-2.5 cursor-pointer"
+    >
+      <LogoMark
+        size={compact ? 32 : size}
+        className={cn('h-6 w-6', className)}
+        aria-hidden="true"
+      />
+      <span
+        className={cn(
+          'font-semibold tracking-[0.2em] text-ink',
+          compact ? 'text-[14px]' : 'text-[15px]',
+        )}
+      >
+        DAYLINE
+      </span>
+    </Link>
   );
 }

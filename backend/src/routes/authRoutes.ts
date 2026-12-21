@@ -5,7 +5,9 @@ import {
   me,
   register,
   removeMe,
+  sendOtp,
   updateMe,
+  verifyOtp,
 } from '../controllers/authController';
 import {
   googleAuthCallback,
@@ -18,13 +20,17 @@ import {
   deleteAccountSchema,
   loginSchema,
   registerSchema,
+  sendOtpSchema,
   updateProfileSchema,
+  verifyOtpSchema,
 } from '../validators/authValidators';
 
 const router = Router();
 
 router.post('/register', authLimiter, validate({ body: registerSchema }), register);
 router.post('/login', authLimiter, validate({ body: loginSchema }), login);
+router.post('/send-otp', authLimiter, validate({ body: sendOtpSchema }), sendOtp);
+router.post('/verify-otp', authLimiter, validate({ body: verifyOtpSchema }), verifyOtp);
 router.post('/logout', logout);
 
 // Google Sign-In (server-side authorization-code redirect flow).

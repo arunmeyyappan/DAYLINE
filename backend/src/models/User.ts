@@ -9,6 +9,8 @@ export interface IUser extends Document {
   passwordHash?: string;
   /** Google account subject (`sub`) when the account is linked to Google. */
   googleId?: string;
+  /** Whether the email address has been verified via OTP. */
+  emailVerified: boolean;
   /** Public HTTPS URL of the uploaded profile photo (Cloudinary). */
   avatarUrl?: string;
   /** Cloudinary public id used to clean up the asset when replaced or removed. */
@@ -35,6 +37,7 @@ const userSchema = new Schema<IUser>(
       trim: true,
       maxlength: 254,
     },
+    emailVerified: { type: Boolean, default: false },
     passwordHash: {
       type: String,
       select: false,
