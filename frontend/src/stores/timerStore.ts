@@ -3,8 +3,9 @@ import { persist } from 'zustand/middleware';
 import toast from 'react-hot-toast';
 import { api, ApiError, getErrorMessage } from '../lib/api';
 import { ambience } from '../lib/audio';
+import { toDateKey } from '../lib/dates';
 import { queryClient } from '../lib/queryClient';
-import type { ActiveFocus, FocusSession, FocusType } from '../types';
+import type { ActiveFocus, FocusSession, FocusStats, FocusType } from '../types';
 import { useAuthStore } from './authStore';
 
 export type TimerStatus = 'idle' | 'running' | 'paused';
@@ -27,12 +28,15 @@ interface TimerState {
   sessionId: string | null;
   taskId: string | null;
   startedAt: number | null;
+  /** Unsaved/live note for the active session (persisted for reload safety). */
+  note: string;
   busy: boolean;
   completing: boolean;
   lastCompleted: TimerCompletion | null;
 
   configure: (mode: FocusType, minutes: number) => void;
   setTaskId: (taskId: string | null) => void;
+  setNote: (note: string) => void;
   start: () => Promise<void>;
   pause: () => Promise<void>;
   resume: () => Promise<void>;
@@ -75,6 +79,7 @@ function fromActive(active: ActiveFocus): Partial<TimerState> {
     startedAt: new Date(session.startedAt).getTime(),
     endsAt: active.endsAt ? new Date(active.endsAt).getTime() : null,
     pausedRemainingSec: active.remainingSeconds,
+    note: session.note ?? '',
     busy: false,
     completing: false,
   };
@@ -85,6 +90,45 @@ function invalidateFocusQueries(): void {
   void queryClient.invalidateQueries({ queryKey: ['analytics'] });
   void queryClient.invalidateQueries({ queryKey: ['notifications'] });
   void queryClient.invalidateQueries({ queryKey: ['daily'] });
+}
+
+/**
+ * Starts the next break automatically after a completed focus block when the
+ * user enabled `focus.autoStartBreaks`. Long breaks follow the user's
+ * long-break interval based on today's completed focus sessions.
+ */
+async function maybeAutoStartBreak(completedMode: FocusType): Promise<void> {
+  if (completedMode !== 'focus') return;
+  const settings = useAuthStore.getState().settings;
+  if (!settings?.focus.autoStartBreaks) return;
+  const focus = settings.focus;
+
+  let todaySessions = 0;
+  try {
+    const stats = await api.get<FocusStats>('/focus/stats', {
+      today: toDateKey(new Date()),
+    });
+    todaySessions = stats.todaySessions;
+  } catch {
+    // If stats are unavailable, fall back to a short break.
+  }
+
+  const interval = Math.max(2, focus.longBreakInterval);
+  const isLong = todaySessions > 0 && todaySessions % interval === 0;
+  const breakMode: FocusType = isLong ? 'long_break' : 'short_break';
+  const minutes = isLong ? focus.longBreakMinutes : focus.shortBreakMinutes;
+
+  const current = useTimerStore.getState();
+  if (
+    current.status !== 'idle' ||
+    current.sessionId ||
+    current.busy ||
+    current.completing
+  ) {
+    return;
+  }
+  current.configure(breakMode, minutes);
+  await useTimerStore.getState().start();
 }
 
 async function finishTimer(): Promise<void> {
@@ -104,6 +148,7 @@ async function finishTimer(): Promise<void> {
       endsAt: null,
       startedAt: null,
       pausedRemainingSec: durationSec,
+      note: '',
       busy: false,
       completing: false,
       lastCompleted: completed ?? state.lastCompleted,
@@ -143,6 +188,9 @@ async function finishTimer(): Promise<void> {
       }
     }
     ambience.chime();
+    if (!result.alreadyCompleted) {
+      void maybeAutoStartBreak(mode);
+    }
   } catch (error) {
     if (
       error instanceof ApiError &&
@@ -173,6 +221,7 @@ export const useTimerStore = create<TimerState>()(
       sessionId: null,
       taskId: null,
       startedAt: null,
+      note: '',
       busy: false,
       completing: false,
       lastCompleted: null,
@@ -199,6 +248,10 @@ export const useTimerStore = create<TimerState>()(
       setTaskId: (taskId) => {
         if (get().status !== 'idle') return;
         set({ taskId });
+      },
+
+      setNote: (note) => {
+        set({ note: note.slice(0, 1000) });
       },
 
       start: async () => {
@@ -297,6 +350,7 @@ export const useTimerStore = create<TimerState>()(
           endsAt: null,
           startedAt: null,
           pausedRemainingSec: state.durationSec,
+          note: '',
           busy: false,
           completing: false,
         });
@@ -349,6 +403,7 @@ export const useTimerStore = create<TimerState>()(
               endsAt: null,
               startedAt: null,
               pausedRemainingSec: local.durationSec,
+              note: '',
               completing: false,
               lastCompleted: expired
                 ? {
@@ -366,6 +421,7 @@ export const useTimerStore = create<TimerState>()(
               if (wantsToast) {
                 toast.success('Your focus session finished while you were away.');
               }
+              void maybeAutoStartBreak(local.mode);
             }
           }
         } catch {
@@ -385,6 +441,7 @@ export const useTimerStore = create<TimerState>()(
         sessionId: state.sessionId,
         taskId: state.taskId,
         startedAt: state.startedAt,
+        note: state.note,
       }),
     },
   ),

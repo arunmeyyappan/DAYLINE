@@ -2,6 +2,8 @@ import { getUser } from '../middleware/auth';
 import {
   createEvent,
   deleteEvent,
+  exportEventsIcs,
+  importEventsIcs,
   listEvents,
   updateEvent,
 } from '../services/eventService';
@@ -44,4 +46,19 @@ export const remove = asyncHandler(async (req, res) => {
   const user = getUser(req);
   await deleteEvent(user.id, req.params.id, user.timezone);
   sendSuccess(res, { deleted: true });
+});
+
+export const exportIcs = asyncHandler(async (req, res) => {
+  const user = getUser(req);
+  const ics = await exportEventsIcs(user.id);
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="dayline-events.ics"');
+  res.send(ics);
+});
+
+export const importIcs = asyncHandler(async (req, res) => {
+  const user = getUser(req);
+  const { ics } = req.body as { ics: string };
+  const result = await importEventsIcs(user.id, ics, user.timezone);
+  sendSuccess(res, result);
 });

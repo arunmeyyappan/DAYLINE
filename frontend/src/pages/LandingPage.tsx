@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import {
   motion,
   useMotionValue,
@@ -8,6 +8,8 @@ import {
 } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/layout/Logo';
+import { useThemeStore } from '../stores/themeStore';
+import { googleAuthUrl } from '../lib/api';
 
 /* -------------------------------------------------------------------------- */
 /*  Styles (3D primitives + keyframes). Colours come from the DAYLINE tokens   */
@@ -334,32 +336,8 @@ const steps = [
 export default function LandingPage() {
   const navigate = useNavigate();
   const reduce = useReducedMotion();
-
-  const [dark, setDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false;
-    try {
-      const saved = localStorage.getItem('dayline_theme');
-      if (saved) return saved === 'dark';
-    } catch {
-      /* ignore */
-    }
-    return document.documentElement.classList.contains('dark');
-  });
-
-  // Already signed in? Go home (done in an effect, never during render).
-  useEffect(() => {
-    if (localStorage.getItem('dayline_token') !== null) navigate('/', { replace: true });
-  }, [navigate]);
-
-  // Drive the app-wide `.dark` class so every token in index.css switches.
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
-    try {
-      localStorage.setItem('dayline_theme', dark ? 'dark' : 'light');
-    } catch {
-      /* ignore */
-    }
-  }, [dark]);
+  const { resolved, setMode } = useThemeStore();
+  const dark = resolved === 'dark';
 
   const chips = ['Tasks', 'Focus timer', 'Insights', 'Light & dark', 'Distraction free', 'Made for deep work'];
 
@@ -380,7 +358,7 @@ export default function LandingPage() {
           </nav>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setDark((d) => !d)}
+              onClick={() => setMode(dark ? 'light' : 'dark')}
               aria-label="Toggle theme"
               className="grid h-10 w-10 place-items-center rounded-xl transition-colors"
               style={{ background: 'rgb(var(--surface-2))', color: 'rgb(var(--ink))', border: '1px solid var(--line)' }}
@@ -449,7 +427,7 @@ export default function LandingPage() {
             <motion.button
               whileHover={reduce ? undefined : { y: -3, scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
-              onClick={() => navigate('/login')}
+              onClick={() => window.location.assign(googleAuthUrl)}
               className="dl-btn-primary flex h-[52px] flex-1 items-center justify-center gap-2.5 rounded-2xl px-6 text-[15px] font-semibold"
             >
               <span className="grid h-6 w-6 place-items-center rounded-full bg-white"><GoogleG /></span>

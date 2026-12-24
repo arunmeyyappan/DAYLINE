@@ -11,13 +11,13 @@ import {
 } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { Button } from '../ui/Button';
-import { Switch } from '../ui/Form';
-import { DEFAULT_WIDGETS, WIDGET_META } from '../../lib/constants';
+import { Switch, Select } from '../ui/Form';
+import { DEFAULT_WIDGETS, WIDGET_META, WIDGET_SIZE_OPTIONS } from '../../lib/constants';
 import { getErrorMessage } from '../../lib/api';
 import { cn } from '../../lib/utils';
 import { useUpdateSettings } from '../../hooks/queries';
 import { useAuthStore } from '../../stores/authStore';
-import type { DashboardWidgetPreference, WidgetId } from '../../types';
+import type { DashboardWidgetPreference, WidgetId, WidgetSize } from '../../types';
 
 interface CustomizeDashboardDialogProps {
   open: boolean;
@@ -70,6 +70,12 @@ export function CustomizeDashboardDialog({ open, onClose }: CustomizeDashboardDi
     );
   };
 
+  const setSize = (id: WidgetId, size: WidgetSize) => {
+    setDraft((prev) =>
+      prev.map((widget) => (widget.id === id ? { ...widget, size } : widget)),
+    );
+  };
+
   const handleReset = () => {
     setDraft(DEFAULT_WIDGETS.map((widget) => ({ ...widget })));
   };
@@ -85,6 +91,7 @@ export function CustomizeDashboardDialog({ open, onClose }: CustomizeDashboardDi
           id: widget.id,
           visible: widget.visible,
           order: index,
+          size: widget.size ?? 'medium',
         })),
       });
       toast.success('Dashboard layout saved.');
@@ -188,6 +195,18 @@ export function CustomizeDashboardDialog({ open, onClose }: CustomizeDashboardDi
                   onCheckedChange={(checked) => toggle(widget.id, checked)}
                   label={`${widget.visible ? 'Hide' : 'Show'} ${meta.label}`}
                 />
+                <Select
+                  value={widget.size ?? 'medium'}
+                  onChange={(e) => setSize(widget.id, e.target.value as WidgetSize)}
+                  className="w-32"
+                  aria-label={`${meta.label} size`}
+                >
+                  {WIDGET_SIZE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
               </div>
             </div>
           );

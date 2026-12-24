@@ -15,6 +15,7 @@ import {
   Maximize2,
   Minimize2,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   Settings2,
@@ -31,13 +32,20 @@ import { useAuthStore } from '../stores/authStore';
 import { useTimerStore, getRemainingSeconds } from '../stores/timerStore';
 import { useNow } from '../hooks/useNow';
 import {
+  useCompleteTask,
   useFocusHistory,
   useFocusStats,
   useTasks,
+  useUpdateFocusNote,
   useUpdateSettings,
 } from '../hooks/queries';
 import { getErrorMessage } from '../lib/api';
-import { FOCUS_MODE_META, formatClock, formatMinutes } from '../lib/constants';
+import {
+  FOCUS_MODE_META,
+  FOCUS_PRESETS,
+  formatClock,
+  formatMinutes,
+} from '../lib/constants';
 import { toDateKey } from '../lib/dates';
 import { cn } from '../lib/utils';
 import { AMBIENCE_OPTIONS, ambience, type AmbienceKind } from '../lib/audio';
@@ -50,7 +58,7 @@ import type {
 } from '../types';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Button } from '../components/ui/Button';
-import { Field, Input, Select } from '../components/ui/Form';
+import { Field, Input, Select, Switch, Textarea } from '../components/ui/Form';
 import { Dialog } from '../components/ui/Dialog';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ProgressRing } from '../components/ui/ProgressRing';
@@ -66,6 +74,8 @@ const DEFAULT_FOCUS: FocusSettings = {
   shortBreakMinutes: 5,
   longBreakMinutes: 15,
   longBreakInterval: 4,
+  autoStartBreaks: false,
+  idleDetection: true,
 };
 
 const TYPE_META: Record<
@@ -171,32 +181,65 @@ interface FocusSettingsDialogProps {
   onClose: () => void;
   focus: FocusSettings;
   dailyGoal: number;
+  weeklyGoal: number;
 }
 
-function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsDialogProps) {
-  const updateSettings = useUpdateSettings();
-  const [form, setForm] = useState({
+interface FocusDialogForm {
+  focusMinutes: string;
+  shortBreakMinutes: string;
+  longBreakMinutes: string;
+  longBreakInterval: string;
+  dailyFocusGoalMinutes: string;
+  weeklyFocusGoalMinutes: string;
+  autoStartBreaks: boolean;
+  idleDetection: boolean;
+}
+
+type FocusDialogNumericField =
+  | 'focusMinutes'
+  | 'shortBreakMinutes'
+  | 'longBreakMinutes'
+  | 'longBreakInterval'
+  | 'dailyFocusGoalMinutes'
+  | 'weeklyFocusGoalMinutes';
+
+function dialogFormFrom(
+  focus: FocusSettings,
+  dailyGoal: number,
+  weeklyGoal: number,
+): FocusDialogForm {
+  return {
     focusMinutes: String(focus.focusMinutes),
     shortBreakMinutes: String(focus.shortBreakMinutes),
     longBreakMinutes: String(focus.longBreakMinutes),
     longBreakInterval: String(focus.longBreakInterval),
     dailyFocusGoalMinutes: String(dailyGoal),
-  });
+    weeklyFocusGoalMinutes: String(weeklyGoal),
+    autoStartBreaks: Boolean(focus.autoStartBreaks),
+    idleDetection: focus.idleDetection !== false,
+  };
+}
+
+function FocusSettingsDialog({
+  open,
+  onClose,
+  focus,
+  dailyGoal,
+  weeklyGoal,
+}: FocusSettingsDialogProps) {
+  const updateSettings = useUpdateSettings();
+  const [form, setForm] = useState<FocusDialogForm>(() =>
+    dialogFormFrom(focus, dailyGoal, weeklyGoal),
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
-    setForm({
-      focusMinutes: String(focus.focusMinutes),
-      shortBreakMinutes: String(focus.shortBreakMinutes),
-      longBreakMinutes: String(focus.longBreakMinutes),
-      longBreakInterval: String(focus.longBreakInterval),
-      dailyFocusGoalMinutes: String(dailyGoal),
-    });
+    setForm(dialogFormFrom(focus, dailyGoal, weeklyGoal));
     setErrors({});
-  }, [open, focus, dailyGoal]);
+  }, [open, focus, dailyGoal, weeklyGoal]);
 
-  const setField = (key: keyof typeof form, value: string) => {
+  const setField = (key: FocusDialogNumericField, value: string) => {
     setForm((previous) => ({ ...previous, [key]: value }));
     setErrors((previous) => {
       if (!(key in previous)) return previous;
@@ -209,7 +252,7 @@ function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsD
   const validate = () => {
     const next: Record<string, string> = {};
     const check = (
-      key: keyof typeof form,
+      key: FocusDialogNumericField,
       min: number,
       max: number,
       tooSmall: string,
@@ -234,6 +277,13 @@ function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsD
       'Set a goal of at least 15 minutes.',
       'Keep the goal at 720 minutes (12 hours) or less.',
     );
+    check(
+      'weeklyFocusGoalMinutes',
+      60,
+      5040,
+      'Set a weekly goal of at least 60 minutes.',
+      'Keep the weekly goal at 5040 minutes (84 hours) or less.',
+    );
     return next;
   };
 
@@ -249,8 +299,11 @@ function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsD
           shortBreakMinutes: Number(form.shortBreakMinutes),
           longBreakMinutes: Number(form.longBreakMinutes),
           longBreakInterval: Number(form.longBreakInterval),
+          autoStartBreaks: form.autoStartBreaks,
+          idleDetection: form.idleDetection,
         },
         dailyFocusGoalMinutes: Number(form.dailyFocusGoalMinutes),
+        weeklyFocusGoalMinutes: Number(form.weeklyFocusGoalMinutes),
       });
       toast.success('Focus preferences saved.');
       onClose();
@@ -260,7 +313,7 @@ function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsD
   };
 
   const numberField = (
-    key: keyof typeof form,
+    key: FocusDialogNumericField,
     label: string,
     hint: string,
     id: string,
@@ -283,7 +336,7 @@ function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsD
       open={open}
       onClose={onClose}
       title="Focus settings"
-      description="Tune your focus blocks, breaks and daily goal. Changes apply to your next idle timer."
+      description="Tune your focus blocks, breaks, goals and automation. Changes apply to your next idle timer."
       icon={<SlidersHorizontal className="h-5 w-5" />}
       size="md"
       footer={
@@ -298,6 +351,37 @@ function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsD
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4 pt-1">
+        <div>
+          <p className="mb-1.5 text-[12px] font-medium text-muted">Presets</p>
+          <div className="flex flex-wrap gap-1.5">
+            {FOCUS_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() =>
+                  setForm((previous) => ({
+                    ...previous,
+                    focusMinutes: String(preset.focusMinutes),
+                    shortBreakMinutes: String(preset.shortBreakMinutes),
+                    longBreakMinutes: String(preset.longBreakMinutes),
+                    longBreakInterval: String(preset.longBreakInterval),
+                  }))
+                }
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors',
+                  form.focusMinutes === String(preset.focusMinutes) &&
+                    form.shortBreakMinutes === String(preset.shortBreakMinutes) &&
+                    form.longBreakMinutes === String(preset.longBreakMinutes)
+                    ? 'border-accent/50 bg-accent/10 text-accent'
+                    : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink',
+                )}
+              >
+                {preset.label} · {preset.focusMinutes}/{preset.shortBreakMinutes}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
           {numberField(
             'focusMinutes',
@@ -324,13 +408,60 @@ function FocusSettingsDialog({ open, onClose, focus, dailyGoal }: FocusSettingsD
             'long-break-interval',
           )}
         </div>
-        <div className="rounded-2xl border border-line bg-surface2/40 p-4">
+        <div className="space-y-4 rounded-2xl border border-line bg-surface2/40 p-4">
           {numberField(
             'dailyFocusGoalMinutes',
             'Daily focus goal (minutes)',
             'Used for your daily goal, streaks and productivity score. 15–720 minutes.',
             'daily-focus-goal',
           )}
+          {numberField(
+            'weeklyFocusGoalMinutes',
+            'Weekly focus goal (minutes)',
+            'Tracked on the Focus Room weekly progress bar. 60–5040 minutes.',
+            'weekly-focus-goal',
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {[300, 600, 900, 1200, 1800].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                onClick={() => setField('weeklyFocusGoalMinutes', String(minutes))}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors',
+                  form.weeklyFocusGoalMinutes === String(minutes)
+                    ? 'border-accent/50 bg-accent/10 text-accent'
+                    : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink',
+                )}
+              >
+                {formatMinutes(minutes)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-2.5">
+          <div className="rounded-2xl border border-line bg-surface2/40 px-4 py-3.5">
+            <Switch
+              id="focus-auto-breaks"
+              checked={form.autoStartBreaks}
+              onCheckedChange={(value) =>
+                setForm((previous) => ({ ...previous, autoStartBreaks: value }))
+              }
+              label="Auto-start breaks"
+              description="Begin the suggested short or long break automatically when a focus block finishes."
+            />
+          </div>
+          <div className="rounded-2xl border border-line bg-surface2/40 px-4 py-3.5">
+            <Switch
+              id="focus-idle-detection"
+              checked={form.idleDetection}
+              onCheckedChange={(value) =>
+                setForm((previous) => ({ ...previous, idleDetection: value }))
+              }
+              label="Idle detection"
+              description="Pause a running focus timer after 5 minutes with no keyboard or pointer activity."
+            />
+          </div>
         </div>
       </form>
     </Dialog>
@@ -517,6 +648,19 @@ function SessionRow({
   const status = STATUS_META[session.status];
   const Icon = meta.icon;
   const rangeLabel = formatSessionRange(session, today, timeFormat);
+  const updateNote = useUpdateFocusNote();
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(session.note ?? '');
+
+  const handleSaveNote = async () => {
+    try {
+      await updateNote.mutateAsync({ id: session.id, note: noteDraft.trim() });
+      toast.success('Session note saved.');
+      setEditingNote(false);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
 
   return (
     <li className="flex items-start gap-3 rounded-2xl border border-line bg-surface2/25 p-3.5">
@@ -551,6 +695,64 @@ function SessionRow({
             <span className="break-words">{taskTitle}</span>
           </p>
         ) : null}
+        {editingNote ? (
+          <div className="mt-2 space-y-2">
+            <label htmlFor={`session-note-${session.id}`} className="sr-only">
+              Session note
+            </label>
+            <Textarea
+              id={`session-note-${session.id}`}
+              rows={2}
+              maxLength={1000}
+              placeholder="What did you work on?"
+              value={noteDraft}
+              onChange={(changeEvent) => setNoteDraft(changeEvent.target.value)}
+              className="text-[12px]"
+            />
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="soft"
+                loading={updateNote.isPending}
+                onClick={() => void handleSaveNote()}
+              >
+                Save note
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={updateNote.isPending}
+                onClick={() => {
+                  setNoteDraft(session.note ?? '');
+                  setEditingNote(false);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-1.5">
+            {session.note ? (
+              <p className="whitespace-pre-wrap break-words text-[12px] leading-relaxed text-muted">
+                {session.note}
+              </p>
+            ) : null}
+            {session.status !== 'running' && session.status !== 'paused' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setNoteDraft(session.note ?? '');
+                  setEditingNote(true);
+                }}
+                className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-accent transition-colors hover:text-accent/80"
+              >
+                <Pencil className="h-3 w-3" aria-hidden="true" />
+                {session.note ? 'Edit note' : 'Add note'}
+              </button>
+            ) : null}
+          </div>
+        )}
       </div>
       <div className="shrink-0 text-right">
         <p className="tnum text-[14px] font-semibold text-ink">
@@ -586,15 +788,20 @@ export default function FocusPage() {
   const pausedRemainingSec = useTimerStore((state) => state.pausedRemainingSec);
   const sessionId = useTimerStore((state) => state.sessionId);
   const taskId = useTimerStore((state) => state.taskId);
+  const note = useTimerStore((state) => state.note);
   const busy = useTimerStore((state) => state.busy);
   const completing = useTimerStore((state) => state.completing);
   const lastCompleted = useTimerStore((state) => state.lastCompleted);
   const configure = useTimerStore((state) => state.configure);
   const setTaskId = useTimerStore((state) => state.setTaskId);
+  const setNote = useTimerStore((state) => state.setNote);
   const start = useTimerStore((state) => state.start);
   const pause = useTimerStore((state) => state.pause);
   const resume = useTimerStore((state) => state.resume);
   const reset = useTimerStore((state) => state.reset);
+
+  const updateFocusNote = useUpdateFocusNote();
+  const completeTask = useCompleteTask();
 
   const tickNow = useNow(status === 'running' ? 250 : 1000);
   const remaining = getRemainingSeconds(
@@ -622,6 +829,10 @@ export default function FocusPage() {
     () => pendingTasks.find((task) => task.id === taskId)?.title ?? null,
     [pendingTasks, taskId],
   );
+  const linkedPendingTask = useMemo(
+    () => pendingTasks.find((task) => task.id === taskId) ?? null,
+    [pendingTasks, taskId],
+  );
 
   const statsQuery = useFocusStats(today);
   const stats = statsQuery.data;
@@ -642,16 +853,55 @@ export default function FocusPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [dismissedCompletionAt, setDismissedCompletionAt] = useState<number | null>(null);
   const [completionFlash, setCompletionFlash] = useState<number | null>(null);
+  const [noteDirty, setNoteDirty] = useState(false);
   const [goalNotice, setGoalNotice] = useState<string | null>(() => {
     const goal = searchParams.get('goal');
     return goal && /^\d{4}-\d{2}-\d{2}$/.test(goal) ? goal : null;
   });
   const previousCompletionRef = useRef<number | null>(lastCompleted?.at ?? null);
 
-  /* Consume ?autostart=1 and ?goal=... once. */
+  /* A new session starts with a clean unsaved-note state. */
+  useEffect(() => {
+    setNoteDirty(false);
+  }, [sessionId]);
+
+  const saveActiveNote = async () => {
+    if (!sessionId) return;
+    try {
+      const saved = await updateFocusNote.mutateAsync({
+        id: sessionId,
+        note: note.trim(),
+      });
+      setNote(saved.note ?? '');
+      setNoteDirty(false);
+      toast.success('Session note saved.');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const handleCompleteLinkedTask = async () => {
+    if (!linkedPendingTask) return;
+    try {
+      await completeTask.mutateAsync(linkedPendingTask.id);
+      toast.success(`"${linkedPendingTask.title}" completed.`);
+      if (status === 'idle') setTaskId(null);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  /* Consume ?autostart=1, ?taskId=... and ?goal=... once. */
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     let changed = false;
+
+    const requestedTaskId = params.get('taskId');
+    if (requestedTaskId) {
+      useTimerStore.getState().setTaskId(requestedTaskId);
+      params.delete('taskId');
+      changed = true;
+    }
 
     if (params.get('autostart') === '1') {
       const timer = useTimerStore.getState();
@@ -1143,6 +1393,54 @@ export default function FocusPage() {
                   Tasks couldn&apos;t load. You can still focus without a linked task.
                 </p>
               ) : null}
+              {linkedPendingTask ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface2/30 px-3 py-2.5">
+                  <p className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">
+                    {linkedPendingTask.title}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    loading={completeTask.isPending}
+                    onClick={() => void handleCompleteLinkedTask()}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Mark complete
+                  </Button>
+                </div>
+              ) : null}
+              {sessionId ? (
+                <div className="mt-4 border-t border-line pt-4">
+                  <Field
+                    label="Session note"
+                    htmlFor="focus-note"
+                    hint="Saved with this session so you remember what you worked on."
+                  >
+                    <Textarea
+                      id="focus-note"
+                      rows={2}
+                      maxLength={1000}
+                      placeholder="e.g. Drafted the onboarding email"
+                      value={note}
+                      onChange={(changeEvent) => {
+                        setNote(changeEvent.target.value);
+                        setNoteDirty(true);
+                      }}
+                    />
+                  </Field>
+                  <div className="mt-2 flex justify-end">
+                    <Button
+                      size="sm"
+                      variant="soft"
+                      loading={updateFocusNote.isPending}
+                      disabled={!noteDirty}
+                      onClick={() => void saveActiveNote()}
+                    >
+                      Save note
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           </section>
 
@@ -1298,6 +1596,36 @@ export default function FocusPage() {
                 />
               </div>
             )}
+            {stats ? (
+              <div className="card mt-3 p-4" aria-label="Weekly focus goal">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+                    <Target className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    Weekly goal
+                  </p>
+                  <p className="tnum text-[12px] font-semibold text-ink">
+                    {stats.weekGoalPercent}%
+                  </p>
+                </div>
+                <div
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-surface2"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={stats.weekGoalPercent}
+                  aria-label="Weekly focus goal progress"
+                >
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-500"
+                    style={{ width: `${Math.min(100, Math.max(0, stats.weekGoalPercent))}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-[11.5px] text-muted">
+                  {formatMinutes(stats.weekMinutes)} of{' '}
+                  {formatMinutes(stats.weekGoalMinutes)} focused this week
+                </p>
+              </div>
+            ) : null}
           </section>
 
           <section className="card p-5" aria-label="Session history">
@@ -1406,6 +1734,7 @@ export default function FocusPage() {
         onClose={() => setSettingsOpen(false)}
         focus={focusPrefs}
         dailyGoal={settings?.dailyFocusGoalMinutes ?? 120}
+        weeklyGoal={settings?.weeklyFocusGoalMinutes ?? 600}
       />
 
       <ConfirmDialog

@@ -58,15 +58,22 @@ function TimelineBlock({
     startY: number;
     delta: number;
     moved: boolean;
+    mode: 'move' | 'resize';
   } | null>(null);
 
-  const effectiveStart = drag ? clamp(startMin + drag.delta, 0, maxStart) : startMin;
+  const effectiveStart =
+    drag?.mode === 'move' ? clamp(startMin + drag.delta, 0, maxStart) : startMin;
+  const effectiveDuration =
+    drag?.mode === 'resize'
+      ? clamp(duration + drag.delta, 15, DAY_MINUTES - startMin)
+      : duration;
+  const effectiveEnd = effectiveStart + effectiveDuration;
   const top = (effectiveStart / 60) * HOUR_HEIGHT;
-  const height = Math.max(26, (duration / 60) * HOUR_HEIGHT - 2);
+  const height = Math.max(26, (effectiveDuration / 60) * HOUR_HEIGHT - 2);
   const past = selectedDate < todayKey() || (isToday && endMin <= nowMinutes);
   const current = isToday && startMin <= nowMinutes && nowMinutes < endMin;
 
-  const handlePointerDown = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
+  const startMove = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
     if (pending) return;
     if (pointerEvent.pointerType === 'mouse' && pointerEvent.button !== 0) return;
     try {
@@ -79,11 +86,12 @@ function TimelineBlock({
       startY: pointerEvent.clientY,
       delta: 0,
       moved: false,
+      mode: 'move',
     });
   };
 
-  const handlePointerMove = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
-    if (!drag || pointerEvent.pointerId !== drag.pointerId) return;
+  const handlePointerMove = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag || drag.mode !== 'move' || pointerEvent.pointerId !== drag.pointerId) return;
     const rawDeltaMinutes = ((pointerEvent.clientY - drag.startY) / HOUR_HEIGHT) * 60;
     const snapped = Math.round(rawDeltaMinutes / SNAP_MINUTES) * SNAP_MINUTES;
     const nextStart = clamp(startMin + snapped, 0, maxStart);
@@ -98,8 +106,8 @@ function TimelineBlock({
     );
   };
 
-  const finishDrag = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
-    if (!drag || pointerEvent.pointerId !== drag.pointerId) return;
+  const finishDrag = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag || drag.mode !== 'move' || pointerEvent.pointerId !== drag.pointerId) return;
     const finished = drag;
     setDrag(null);
     if (!finished.moved) {
@@ -110,22 +118,81 @@ function TimelineBlock({
     if (nextStart !== startMin) onReschedule(event, nextStart, duration);
   };
 
-  const cancelDrag = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
+  const cancelDrag = (pointerEvent: ReactPointerEvent<HTMLDivElement>) => {
     if (drag && pointerEvent.pointerId === drag.pointerId) setDrag(null);
   };
 
+  const startResize = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
+    if (pending) return;
+    if (pointerEvent.pointerType === 'mouse' && pointerEvent.button !== 0) return;
+    pointerEvent.stopPropagation();
+    pointerEvent.preventDefault();
+    try {
+      pointerEvent.currentTarget.setPointerCapture(pointerEvent.pointerId);
+    } catch {
+      // Pointer capture is a progressive enhancement.
+    }
+    setDrag({
+      pointerId: pointerEvent.pointerId,
+      startY: pointerEvent.clientY,
+      delta: 0,
+      moved: false,
+      mode: 'resize',
+    });
+  };
+
+  const handleResizeMove = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!drag || drag.mode !== 'resize' || pointerEvent.pointerId !== drag.pointerId) return;
+    pointerEvent.stopPropagation();
+    const rawDeltaMinutes = ((pointerEvent.clientY - drag.startY) / HOUR_HEIGHT) * 60;
+    const snapped = Math.round(rawDeltaMinutes / SNAP_MINUTES) * SNAP_MINUTES;
+    const nextDuration = clamp(duration + snapped, 15, DAY_MINUTES - startMin);
+    setDrag((previous) =>
+      previous
+        ? {
+            ...previous,
+            delta: nextDuration - duration,
+            moved: previous.moved || Math.abs(pointerEvent.clientY - previous.startY) > 4,
+          }
+        : previous,
+    );
+  };
+
+  const finishResize = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!drag || drag.mode !== 'resize' || pointerEvent.pointerId !== drag.pointerId) return;
+    pointerEvent.stopPropagation();
+    const finished = drag;
+    setDrag(null);
+    if (!finished.moved) return;
+    const nextDuration = clamp(duration + finished.delta, 15, DAY_MINUTES - startMin);
+    if (nextDuration !== duration) onReschedule(event, startMin, nextDuration);
+  };
+
+  const cancelResize = (pointerEvent: ReactPointerEvent<HTMLButtonElement>) => {
+    if (drag && pointerEvent.pointerId === drag.pointerId) {
+      pointerEvent.stopPropagation();
+      setDrag(null);
+    }
+  };
+
   return (
-    <button
-      type="button"
-      aria-label={`${event.title}, ${formatTimeRange(event.startTime, event.endTime, timeFormat)}. Drag vertically to reschedule, or press Enter to edit.`}
-      title="Drag vertically to reschedule · click to edit"
-      onPointerDown={handlePointerDown}
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`${event.title}, ${formatTimeRange(event.startTime, event.endTime, timeFormat)}. Drag vertically to reschedule, drag the bottom edge to resize, or press Enter to edit.`}
+      title="Drag vertically to reschedule · drag the bottom edge to resize · click to edit"
+      onPointerDown={startMove}
       onPointerMove={handlePointerMove}
       onPointerUp={finishDrag}
       onPointerCancel={cancelDrag}
+      onKeyDown={(keyEvent) => {
+        if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+          keyEvent.preventDefault();
+          onEdit(event);
+        }
+      }}
       onClick={(clickEvent) => {
         clickEvent.stopPropagation();
-        // Keyboard activation (Enter/Space) fires click with detail 0.
         if (clickEvent.detail === 0) onEdit(event);
       }}
       style={{
@@ -137,12 +204,16 @@ function TimelineBlock({
         borderColor: `${meta.color}55`,
         borderLeft: `3px solid ${meta.color}`,
         touchAction: 'none',
-        transition: drag ? 'none' : 'top 180ms ease, box-shadow 180ms ease',
+        transition: drag ? 'none' : 'top 180ms ease, height 180ms ease, box-shadow 180ms ease',
       }}
       className={cn(
         'group absolute z-[5] overflow-hidden rounded-[10px] border px-2 py-1 text-left shadow-soft outline-none select-none',
         'focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-surface',
-        drag ? 'z-20 cursor-grabbing shadow-lift' : 'cursor-grab hover:shadow-lift',
+        drag
+          ? drag.mode === 'resize'
+            ? 'z-20 cursor-ns-resize shadow-lift'
+            : 'z-20 cursor-grabbing shadow-lift'
+          : 'cursor-grab hover:shadow-lift',
         past && !drag && 'opacity-55',
         current && 'ring-2 ring-accent/45',
         pending && 'pointer-events-none opacity-60',
@@ -154,7 +225,9 @@ function TimelineBlock({
         </span>
         {drag && drag.moved ? (
           <span className="tnum shrink-0 rounded-md bg-accent px-1 py-0.5 text-[9.5px] font-bold leading-none text-white dark:text-[#0d0b1a]">
-            {formatTimeValue(minutesToTimeValue(effectiveStart), timeFormat)}
+            {drag.mode === 'resize'
+              ? formatTimeValue(minutesToTimeValue(Math.min(DAY_MINUTES - 1, effectiveEnd)), timeFormat)
+              : formatTimeValue(minutesToTimeValue(effectiveStart), timeFormat)}
           </span>
         ) : null}
       </span>
@@ -164,7 +237,26 @@ function TimelineBlock({
           {event.location ? ` · ${event.location}` : ''}
         </span>
       ) : null}
-    </button>
+      {!pending ? (
+        <button
+          type="button"
+          aria-label={`Resize ${event.title}`}
+          title="Drag to resize (15-minute steps)"
+          onPointerDown={startResize}
+          onPointerMove={handleResizeMove}
+          onPointerUp={finishResize}
+          onPointerCancel={cancelResize}
+          onClick={(clickEvent) => clickEvent.stopPropagation()}
+          className="absolute inset-x-0 bottom-0 flex h-3.5 cursor-ns-resize items-center justify-center opacity-0 outline-none transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+          style={{ touchAction: 'none' }}
+        >
+          <span
+            aria-hidden="true"
+            className="h-1 w-6 rounded-full bg-ink/35 transition-colors group-hover:bg-ink/60"
+          />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -175,6 +267,7 @@ interface DayTimelineProps {
   scrollable?: boolean;
   onAddEvent: (defaults: { date: string; startTime: string; endTime: string }) => void;
   onEditEvent: (event: CalendarEvent) => void;
+  onDropTask?: (taskId: string, startMinutes: number) => void;
 }
 
 export function DayTimeline({
@@ -184,6 +277,7 @@ export function DayTimeline({
   scrollable = false,
   onAddEvent,
   onEditEvent,
+  onDropTask,
 }: DayTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const updateEvent = useUpdateEvent();
@@ -210,7 +304,7 @@ export function DayTimeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollable, selectedDate]);
 
-  const laidOut = layoutDayEvents(events);
+  const laidOut = layoutDayEvents(events.filter((event) => !event.allDay));
 
   const handleLayerClick = (clickEvent: ReactMouseEvent<HTMLDivElement>) => {
     if (clickEvent.target !== clickEvent.currentTarget) return;
@@ -258,7 +352,41 @@ export function DayTimeline({
         <div
           className="relative min-w-0 flex-1 cursor-copy"
           onClick={handleLayerClick}
-          title="Click an empty slot to add an event"
+          onDragOver={
+            onDropTask
+              ? (dragEvent) => {
+                  if (dragEvent.dataTransfer.types.includes('text/task-id')) {
+                    dragEvent.preventDefault();
+                    dragEvent.dataTransfer.dropEffect = 'copy';
+                  }
+                }
+              : undefined
+          }
+          onDrop={
+            onDropTask
+              ? (dragEvent) => {
+                  const taskId =
+                    dragEvent.dataTransfer.getData('text/task-id') ||
+                    dragEvent.dataTransfer.getData('text/plain');
+                  if (!taskId) return;
+                  dragEvent.preventDefault();
+                  const rect = dragEvent.currentTarget.getBoundingClientRect();
+                  const offsetY = dragEvent.clientY - rect.top;
+                  const rawMinutes = (offsetY / HOUR_HEIGHT) * 60;
+                  const startMinutes = clamp(
+                    Math.floor(rawMinutes / SNAP_MINUTES) * SNAP_MINUTES,
+                    0,
+                    DAY_MINUTES - SNAP_MINUTES,
+                  );
+                  onDropTask(taskId, startMinutes);
+                }
+              : undefined
+          }
+          title={
+            onDropTask
+              ? 'Drop a task here to block time and start focusing, or click an empty slot to add an event'
+              : 'Click an empty slot to add an event'
+          }
         >
           {Array.from({ length: 24 }, (_, hour) => (
             <div key={hour}>
@@ -290,12 +418,12 @@ export function DayTimeline({
             </div>
           ) : null}
 
-          {events.length === 0 ? (
+          {laidOut.length === 0 ? (
             <div
-              className="pointer-events-none absolute inset-x-4 z-[1] rounded-2xl border border-dashed border-line bg-surface/80 px-4 py-4 text-center backdrop-blur-sm"
+              className="pointer-events-none absolute inset-x-4 z-[1] rounded-2xl border border-dashed border-line bg-surface/80 px-4 py-3 text-center backdrop-blur-sm"
               style={{ top: 9.5 * HOUR_HEIGHT }}
             >
-              <p className="text-[13px] font-semibold text-ink">Nothing scheduled yet</p>
+              <p className="text-[13px] font-semibold text-ink">Nothing timed yet</p>
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 Click any empty slot to add an event at that time — blocks snap to
                 15 minutes.
@@ -319,13 +447,21 @@ export function DayTimeline({
                 const endTime =
                   rawEnd >= DAY_MINUTES - 1 ? '23:59' : minutesToTimeValue(rawEnd);
                 if (startTime === event.startTime && endTime === event.endTime) return;
+                // Editing a recurring occurrence should keep the series start date.
+                const seriesTarget = event.isRecurringOccurrence;
+                const targetDate = seriesTarget
+                  ? event.seriesDate ?? event.date
+                  : selectedDate;
                 void (async () => {
                   try {
                     await updateEvent.mutateAsync({
                       id: event.id,
-                      date: selectedDate,
+                      date: targetDate,
                       startTime,
                       endTime,
+                      ...(seriesTarget
+                        ? { endDate: event.seriesEndDate ?? null }
+                        : {}),
                     });
                     toast.success(
                       `"${event.title}" moved to ${formatTimeValue(startTime, timeFormat)}.`,
@@ -356,12 +492,15 @@ export function DaySummaryStrip({
   pendingTasks: number;
   totalTasksDue: number;
 }) {
-  const scheduledMinutes = events.reduce(
-    (total, event) =>
+  const scheduledMinutes = events.reduce((total, event) => {
+    if (event.allDay || (event.startTime === '00:00' && event.endTime === '23:59')) {
+      return total;
+    }
+    return (
       total +
-      Math.max(0, timeToMinutesValue(event.endTime) - timeToMinutesValue(event.startTime)),
-    0,
-  );
+      Math.max(0, timeToMinutesValue(event.endTime) - timeToMinutesValue(event.startTime))
+    );
+  }, 0);
   const chips = [
     {
       icon: CalendarDays,

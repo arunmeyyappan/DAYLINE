@@ -22,6 +22,7 @@ function normaliseSettings(settings: SettingsDocument): SettingsDocument {
       id: widget.id,
       visible: existing ? existing.visible : widget.visible,
       order: existing ? existing.order : widget.order,
+      size: existing?.size ?? widget.size,
       // Stored widgets win ties against widgets being added by default.
       missing: existing ? 0 : 1,
       defaultIndex,
@@ -37,6 +38,7 @@ function normaliseSettings(settings: SettingsDocument): SettingsDocument {
       id: widget.id,
       visible: widget.visible,
       order: index,
+      size: widget.size,
     }));
   settings.dashboardWidgets = merged;
   return settings;
@@ -58,10 +60,20 @@ export async function updateSettings(
   const settings = await getSettings(userId);
 
   if (input.theme !== undefined) settings.theme = input.theme;
+  if (input.accentColor !== undefined) settings.accentColor = input.accentColor;
+  if (input.accessibility) {
+    Object.assign(settings.accessibility, input.accessibility);
+  }
+  if (input.timezoneAutoSync !== undefined) {
+    settings.timezoneAutoSync = input.timezoneAutoSync;
+  }
   if (input.weekStartsOn !== undefined) settings.weekStartsOn = input.weekStartsOn;
   if (input.timeFormat !== undefined) settings.timeFormat = input.timeFormat;
   if (input.dailyFocusGoalMinutes !== undefined) {
     settings.dailyFocusGoalMinutes = input.dailyFocusGoalMinutes;
+  }
+  if (input.weeklyFocusGoalMinutes !== undefined) {
+    settings.weeklyFocusGoalMinutes = input.weeklyFocusGoalMinutes;
   }
   if (input.focus) {
     Object.assign(settings.focus, input.focus);
@@ -81,7 +93,11 @@ export async function updateSettings(
         return true;
       })
       .sort((a, b) => a.order - b.order)
-      .map((widget, index) => ({ ...widget, order: index }));
+      .map((widget, index) => ({
+        ...widget,
+        order: index,
+        size: widget.size ?? 'medium',
+      }));
   }
 
   await settings.save();
@@ -94,6 +110,13 @@ export function serialiseSettings(settings: SettingsDocument) {
   return {
     id: settings.id,
     theme: settings.theme,
+    accentColor: settings.accentColor ?? 'indigo',
+    accessibility: {
+      reducedMotion: Boolean(settings.accessibility?.reducedMotion),
+      highContrast: Boolean(settings.accessibility?.highContrast),
+      fontScale: settings.accessibility?.fontScale ?? 'md',
+    },
+    timezoneAutoSync: settings.timezoneAutoSync !== false,
     weekStartsOn: settings.weekStartsOn,
     timeFormat: settings.timeFormat,
     focus: {
@@ -101,8 +124,11 @@ export function serialiseSettings(settings: SettingsDocument) {
       shortBreakMinutes: settings.focus.shortBreakMinutes,
       longBreakMinutes: settings.focus.longBreakMinutes,
       longBreakInterval: settings.focus.longBreakInterval,
+      autoStartBreaks: Boolean(settings.focus.autoStartBreaks),
+      idleDetection: settings.focus.idleDetection !== false,
     },
     dailyFocusGoalMinutes: settings.dailyFocusGoalMinutes,
+    weeklyFocusGoalMinutes: settings.weeklyFocusGoalMinutes ?? 600,
     notifications: {
       taskReminders: settings.notifications.taskReminders,
       eventReminders: settings.notifications.eventReminders,
@@ -113,6 +139,7 @@ export function serialiseSettings(settings: SettingsDocument) {
       id: widget.id,
       visible: widget.visible,
       order: widget.order,
+      size: widget.size ?? 'medium',
     })),
     onboardingCompleted: Boolean(settings.onboardingCompleted),
   };

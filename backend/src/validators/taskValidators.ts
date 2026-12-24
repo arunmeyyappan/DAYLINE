@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { RECURRENCES, TASK_CATEGORIES, TASK_PRIORITIES } from '../constants';
+import {
+  RECURRENCES,
+  TASK_CATEGORIES,
+  TASK_PRIORITIES,
+  TASK_STAGES,
+} from '../constants';
 import {
   enumFrom,
   idParamSchema,
@@ -34,6 +39,9 @@ const baseTaskFields = {
     .optional(),
   recurrence: enumFrom(RECURRENCES).optional(),
   subtasks: z.array(subtaskSchema).max(50).optional(),
+  estimateMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+  stage: enumFrom(TASK_STAGES).optional(),
+  dependsOn: z.array(objectIdSchema).max(20).optional(),
 };
 
 export const createTaskSchema = z
@@ -77,8 +85,10 @@ export const taskListQuerySchema = pageQuerySchema.extend({
   priority: enumFrom(TASK_PRIORITIES).optional(),
   category: enumFrom(TASK_CATEGORIES).optional(),
   projectId: objectIdSchema.optional(),
+  tag: z.string().trim().max(24).optional(),
+  stage: enumFrom(TASK_STAGES).optional(),
   sort: z
-    .enum(['dueDate', 'priority', 'createdAt', 'updatedAt', 'title'])
+    .enum(['dueDate', 'priority', 'createdAt', 'updatedAt', 'title', 'manual'])
     .default('dueDate'),
   direction: z.enum(['asc', 'desc']).default('asc'),
 });
@@ -89,6 +99,45 @@ export const taskStatsQuerySchema = z.object({
 
 export const taskIdParamsSchema = idParamSchema;
 
+export const quickAddSchema = z.object({
+  text: z.string().trim().min(1, 'Type something to add').max(500),
+  today: optionalDateSchema,
+  projectId: objectIdSchema.nullable().optional(),
+});
+
+export const bulkTaskSchema = z.object({
+  action: z.enum(['complete', 'reopen', 'delete', 'update']),
+  ids: z.array(objectIdSchema).min(1).max(100),
+  payload: z
+    .object({
+      priority: enumFrom(TASK_PRIORITIES).optional(),
+      category: enumFrom(TASK_CATEGORIES).optional(),
+      projectId: objectIdSchema.nullable().optional(),
+      dueDate: optionalDateSchema,
+      dueTime: optionalTimeSchema,
+      stage: enumFrom(TASK_STAGES).optional(),
+      estimateMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+      addTags: z.array(z.string().trim().min(1).max(24)).max(10).optional(),
+      removeTags: z.array(z.string().trim().min(1).max(24)).max(10).optional(),
+      recurrence: enumFrom(RECURRENCES).optional(),
+    })
+    .optional(),
+});
+
+export const reorderTasksSchema = z.object({
+  ids: z.array(objectIdSchema).min(1).max(500),
+});
+
+export const dependencyBodySchema = z.object({
+  dependsOnId: objectIdSchema,
+});
+
+export const dependencyParamsSchema = idParamSchema.extend({
+  dependsOnId: objectIdSchema,
+});
+
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type TaskListQuery = z.infer<typeof taskListQuerySchema>;
+export type QuickAddInput = z.infer<typeof quickAddSchema>;
+export type BulkTaskInput = z.infer<typeof bulkTaskSchema>;

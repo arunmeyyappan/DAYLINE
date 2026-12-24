@@ -6,16 +6,29 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-import { api } from '../lib/api';
+import {
+  api,
+  getVapidPublicKey,
+  subscribePush,
+  unsubscribePush,
+  listPushSubscriptions,
+  testPush,
+} from '../lib/api';
 import { queryKeys } from '../lib/queryClient';
 import { useAuthStore } from '../stores/authStore';
 import type {
+  AnalyticsCompare,
+  AnalyticsGoalTrends,
+  AnalyticsHeatmap,
   AnalyticsOverview,
+  AnalyticsProject,
   CalendarEvent,
   EventInputPayload,
   FocusSettings,
   FocusSession,
   FocusStats,
+  Habit,
+  HabitInputPayload,
   NotificationListResponse,
   NotificationPreferences,
   Note,
@@ -24,7 +37,9 @@ import type {
   Settings,
   Task,
   TaskInputPayload,
+  TaskStage,
   TaskStats,
+  TaskTemplate,
   ThemeMode,
   TimeFormat,
   Paginated as PaginatedType,
@@ -32,10 +47,14 @@ import type {
 
 export interface SettingsPatch {
   theme?: ThemeMode;
+  accentColor?: Settings['accentColor'];
+  accessibility?: Partial<Settings['accessibility']>;
+  timezoneAutoSync?: boolean;
   weekStartsOn?: 0 | 1;
   timeFormat?: TimeFormat;
   focus?: Partial<FocusSettings>;
   dailyFocusGoalMinutes?: number;
+  weeklyFocusGoalMinutes?: number;
   notifications?: Partial<NotificationPreferences>;
   dashboardWidgets?: Settings['dashboardWidgets'];
   onboardingCompleted?: boolean;
@@ -136,12 +155,14 @@ export interface TaskListParams {
   priority?: string;
   category?: string;
   projectId?: string;
-  sort?: 'dueDate' | 'priority' | 'createdAt' | 'updatedAt' | 'title';
+  sort?: 'dueDate' | 'priority' | 'createdAt' | 'updatedAt' | 'title' | 'manual';
   direction?: 'asc' | 'desc';
   page?: number;
   limit?: number;
   today?: string;
   dueDate?: string;
+  tag?: string;
+  stage?: TaskStage;
 }
 
 export function useTasks(params: TaskListParams, enabled = true) {
@@ -206,6 +227,149 @@ export function useReopenTask() {
   });
 }
 
+export function useQuickAddTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { text: string; today?: string; projectId?: string | null }) =>
+      api.post<{
+        task: Task;
+        parsed: {
+          title: string;
+          dueDate: string | null;
+          dueTime: string | null;
+          priority: string | null;
+          tags: string[];
+          estimateMinutes: number | null;
+          recurrence: string | null;
+        };
+      }>('/tasks/quick-add', payload),
+    onSuccess: () => invalidateTaskData(qc),
+  });
+}
+
+export function useBulkTaskAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      action: 'complete' | 'reopen' | 'delete' | 'update';
+      ids: string[];
+      payload?: Partial<TaskInputPayload> & {
+        addTags?: string[];
+        removeTags?: string[];
+      };
+    }) => api.post<{ action: string; affected: number }>('/tasks/bulk', payload),
+    onSuccess: () => invalidateTaskData(qc),
+  });
+}
+
+export function useReorderTasks() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: string[]) =>
+      api.patch<{ updated: number }>('/tasks/reorder', { ids }),
+    onSuccess: () => invalidateTaskData(qc),
+  });
+}
+
+export function useTaskTemplates() {
+  return useQuery({
+    queryKey: ['task-templates'],
+    queryFn: async () =>
+      (await api.get<{ templates: TaskTemplate[] }>('/task-templates')).templates,
+  });
+}
+
+export function useCreateTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      title: string;
+      description?: string;
+      priority?: Task['priority'];
+      category?: Task['category'];
+      projectId?: string | null;
+      tags?: string[];
+      estimateMinutes?: number | null;
+      recurrence?: Task['recurrence'];
+      dueOffsetDays?: number | null;
+      subtasks?: Array<{ title: string }>;
+    }) =>
+      (await api.post<{ template: TaskTemplate }>('/task-templates', payload)).template,
+    onSuccess: () => invalidate(qc, [['task-templates']]),
+  });
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => api.delete(`/task-templates/${id}`),
+    onSuccess: () => invalidate(qc, [['task-templates']]),
+  });
+}
+
+export function useApplyTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...payload
+    }: {
+      id: string;
+      dueDate?: string | null;
+      projectId?: string | null;
+    }) => (await api.post<{ task: Task }>(`/task-templates/${id}/apply`, payload)).task,
+    onSuccess: () => invalidateTaskData(qc),
+  });
+}
+
+export function useHabits(today: string) {
+  return useQuery({
+    queryKey: ['habits', today],
+    queryFn: async () =>
+      api.get<{ habits: Habit[]; today: string }>('/habits', { today }),
+    enabled: Boolean(today),
+  });
+}
+
+export function useCreateHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: HabitInputPayload) =>
+      (await api.post<{ habit: Habit }>('/habits', payload)).habit,
+    onSuccess: () => invalidate(qc, [['habits']]),
+  });
+}
+
+export function useUpdateHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...payload
+    }: Partial<HabitInputPayload> & { id: string; archived?: boolean }) =>
+      (await api.patch<{ habit: Habit }>(`/habits/${id}`, payload)).habit,
+    onSuccess: () => invalidate(qc, [['habits']]),
+  });
+}
+
+export function useDeleteHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => api.delete(`/habits/${id}`),
+    onSuccess: () => invalidate(qc, [['habits']]),
+  });
+}
+
+export function useToggleHabit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, date }: { id: string; date: string }) =>
+      (await api.post<{ habit: Habit }>(`/habits/${id}/toggle`, { date })).habit,
+    onSuccess: () => invalidate(qc, [['habits']]),
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Calendar events                                                             */
 /* -------------------------------------------------------------------------- */
@@ -246,6 +410,18 @@ export function useDeleteEvent() {
   });
 }
 
+export function useImportEvents() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ics: string) =>
+      api.post<{ imported: number; skipped: number; total: number }>(
+        '/events/import',
+        { ics },
+      ),
+    onSuccess: () => invalidateEventData(qc),
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Focus                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -276,6 +452,19 @@ export function useFocusHistory(params: { limit?: number; type?: string } = {}) 
   });
 }
 
+export function useUpdateFocusNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, note }: { id: string; note: string }) =>
+      (
+        await api.patch<{ session: FocusSession }>(`/focus/sessions/${id}/note`, {
+          note,
+        })
+      ).session,
+    onSuccess: () => invalidate(qc, [['focus']]),
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Analytics                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -285,6 +474,63 @@ export function useAnalytics(from: string, to: string, enabled = true) {
     queryKey: queryKeys.analytics(from, to),
     queryFn: () => api.get<AnalyticsOverview>('/analytics/overview', { from, to }),
     enabled: enabled && Boolean(from) && Boolean(to),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAnalyticsHeatmap(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: ['analytics', 'heatmap', from, to],
+    queryFn: () => api.get<AnalyticsHeatmap>('/analytics/heatmap', { from, to }),
+    enabled: enabled && Boolean(from) && Boolean(to),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAnalyticsGoals(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: ['analytics', 'goals', from, to],
+    queryFn: () => api.get<AnalyticsGoalTrends>('/analytics/goals', { from, to }),
+    enabled: enabled && Boolean(from) && Boolean(to),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAnalyticsProjects(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: ['analytics', 'projects', from, to],
+    queryFn: async () =>
+      (
+        await api.get<{ range: { from: string; to: string }; projects: AnalyticsProject[] }>(
+          '/analytics/projects',
+          { from, to },
+        )
+      ).projects,
+    enabled: enabled && Boolean(from) && Boolean(to),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAnalyticsCompare(
+  params: { from: string; to: string; compareFrom: string; compareTo: string },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [
+      'analytics',
+      'compare',
+      params.from,
+      params.to,
+      params.compareFrom,
+      params.compareTo,
+    ],
+    queryFn: () => api.get<AnalyticsCompare>('/analytics/compare', params),
+    enabled:
+      enabled &&
+      Boolean(params.from) &&
+      Boolean(params.to) &&
+      Boolean(params.compareFrom) &&
+      Boolean(params.compareTo),
     placeholderData: keepPreviousData,
   });
 }
@@ -358,5 +604,47 @@ export function useMarkAllNotificationsRead() {
   return useMutation({
     mutationFn: async () => api.post('/notifications/read-all'),
     onSuccess: () => invalidate(qc, [['notifications']]),
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Push Notifications                                                          */
+/* -------------------------------------------------------------------------- */
+
+export function useVapidPublicKey() {
+  return useQuery({
+    queryKey: ['push', 'vapid'],
+    queryFn: () => getVapidPublicKey(),
+    staleTime: 24 * 60 * 60 * 1000, // 24 hours
+  });
+}
+
+export function useSubscribePush() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+      subscribePush(subscription),
+    onSuccess: () => invalidate(qc, [['push', 'subscriptions']]),
+  });
+}
+
+export function useUnsubscribePush() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (endpoint: string) => unsubscribePush(endpoint),
+    onSuccess: () => invalidate(qc, [['push', 'subscriptions']]),
+  });
+}
+
+export function useListPushSubscriptions() {
+  return useQuery({
+    queryKey: ['push', 'subscriptions'],
+    queryFn: () => listPushSubscriptions(),
+  });
+}
+
+export function useTestPush() {
+  return useMutation({
+    mutationFn: async (payload: { title?: string; body?: string }) => testPush(payload),
   });
 }

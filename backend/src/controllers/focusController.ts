@@ -8,6 +8,7 @@ import {
   pauseSession,
   resumeSession,
   startSession,
+  updateSessionNote,
 } from '../services/focusService';
 import { asyncHandler } from '../utils/asyncHandler';
 import { sendPaginated, sendSuccess } from '../utils/response';
@@ -50,6 +51,13 @@ export const complete = asyncHandler(async (req, res) => {
 export const cancel = asyncHandler(async (req, res) => {
   const user = getUser(req);
   const session = await cancelSession(user.id, req.params.id);
+  sendSuccess(res, { session });
+});
+
+export const saveNote = asyncHandler(async (req, res) => {
+  const user = getUser(req);
+  const { note } = req.body as { note: string };
+  const session = await updateSessionNote(user.id, req.params.id, note);
   sendSuccess(res, { session });
 });
 

@@ -5,6 +5,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { env } from './config/env';
+import { csrfProtection } from './middleware/csrf';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { apiLimiter } from './middleware/rateLimit';
 import { requestLogger } from './middleware/requestLogger';
@@ -18,7 +19,11 @@ import notificationRoutes from './routes/notificationRoutes';
 import projectRoutes from './routes/projectRoutes';
 import settingsRoutes from './routes/settingsRoutes';
 import taskRoutes from './routes/taskRoutes';
+import taskTemplateRoutes from './routes/templateRoutes';
+import habitRoutes from './routes/habitRoutes';
 import avatarRoutes from './routes/avatarRoutes';
+import exportRoutes from './routes/exportRoutes';
+import pushRoutes from './routes/pushRoutes';
 
 export function createApp() {
   const app = express();
@@ -29,6 +34,28 @@ export function createApp() {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'same-site' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com'],
+          mediaSrc: ["'self'", 'data:', 'blob:'],
+          fontSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          frameSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          manifestSrc: ["'self'"],
+          workerSrc: ["'self'"],
+          ...(env.isProduction ? { upgradeInsecureRequests: [] } : {}),
+        },
+      },
+      crossOriginEmbedderPolicy: false,
     }),
   );
 
@@ -49,6 +76,7 @@ export function createApp() {
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: false, limit: '2mb' }));
   app.use(cookieParser());
+  app.use(csrfProtection);
   app.use(sanitizeRequest);
   app.use(requestLogger);
 
@@ -67,6 +95,8 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/tasks', taskRoutes);
+  app.use('/api/task-templates', taskTemplateRoutes);
+  app.use('/api/habits', habitRoutes);
   app.use('/api/events', eventRoutes);
   app.use('/api/focus', focusRoutes);
   app.use('/api/analytics', analyticsRoutes);
@@ -74,6 +104,8 @@ export function createApp() {
   app.use('/api/notes', noteRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/avatar', avatarRoutes);
+  app.use('/api/export', exportRoutes);
+  app.use('/api/push', pushRoutes);
 
   app.use('/api', notFoundHandler);
 

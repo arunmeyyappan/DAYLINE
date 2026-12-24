@@ -83,7 +83,7 @@ describe('Google account handling', () => {
       hasPassword: false,
     });
     expect(result.settings.dailyFocusGoalMinutes).toBe(120);
-    expect(result.settings.dashboardWidgets).toHaveLength(8);
+    expect(result.settings.dashboardWidgets).toHaveLength(10);
 
     const stored = await User.findById(result.user.id).select('+passwordHash');
     expect(stored?.googleId).toBe('google-sub-new');

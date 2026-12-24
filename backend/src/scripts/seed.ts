@@ -545,6 +545,7 @@ async function seed(): Promise<void> {
       email: DEMO_EMAIL,
       passwordHash,
       timezone: DEMO_TIMEZONE,
+      emailVerified: true,
     });
 
     await UserSettings.create({

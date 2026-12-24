@@ -1,10 +1,17 @@
-import { Schema, model, type Document } from 'mongoose';
+import { Schema, model, type Document, type Types } from 'mongoose';
+import { baseSchemaOptions } from './schemaOptions';
 
-export type OtpPurpose = 'register' | 'login' | 'email_verification';
+export type OtpPurpose =
+  | 'register'
+  | 'login'
+  | 'email_verification'
+  | 'password_reset'
+  | 'email_change';
 
 export interface IOtpCode extends Document {
+  _id: Types.ObjectId;
   email: string;
-  code: string;            // bcrypt hash of the 6-digit code
+  code: string; // bcrypt hash of the numeric code
   purpose: OtpPurpose;
   attempts: number;
   usedAt: Date | null;
@@ -13,6 +20,8 @@ export interface IOtpCode extends Document {
   pendingName?: string;
   pendingPasswordHash?: string;
   pendingTimezone?: string;
+  /** User id for flows initiated by an authenticated account (e.g. email change). */
+  pendingUserId?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -24,7 +33,7 @@ const otpCodeSchema = new Schema<IOtpCode>(
     purpose: {
       type: String,
       required: true,
-      enum: ['register', 'login', 'email_verification'],
+      enum: ['register', 'login', 'email_verification', 'password_reset', 'email_change'],
     },
     attempts: { type: Number, default: 0 },
     usedAt: { type: Date, default: null },
@@ -32,11 +41,13 @@ const otpCodeSchema = new Schema<IOtpCode>(
     pendingName: { type: String, maxlength: 60 },
     pendingPasswordHash: { type: String },
     pendingTimezone: { type: String, maxlength: 64 },
+    pendingUserId: { type: String, maxlength: 64 },
   },
-  { timestamps: true },
+  { ...baseSchemaOptions, autoIndex: false },
 );
 
-otpCodeSchema.index({ email: 1, purpose: 1 });
+// Exactly one live OTP record per email + purpose keeps resend/consume atomic.
+otpCodeSchema.index({ email: 1, purpose: 1 }, { unique: true });
 otpCodeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // TTL cleanup
 
 export const OtpCode = model<IOtpCode>('OtpCode', otpCodeSchema);

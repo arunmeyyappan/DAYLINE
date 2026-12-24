@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -9,19 +9,28 @@ import {
   CheckCircle2,
   Clock,
   FolderKanban,
+  LayoutGrid,
   ListTodo,
   Plus,
+  RotateCcw,
   Search,
   SearchX,
+  Sparkles,
+  Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/authStore';
 import { useDebouncedValue, useNow } from '../hooks/useNow';
 import {
+  useApplyTemplate,
+  useBulkTaskAction,
   useDeleteTask,
   useProjects,
+  useQuickAddTask,
+  useReorderTasks,
   useTaskStats,
+  useTaskTemplates,
   useTasks,
   type TaskListParams,
 } from '../hooks/queries';
@@ -41,6 +50,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Skeleton, SkeletonList } from '../components/ui/Skeleton';
 import { TaskCard } from '../components/tasks/TaskCard';
 import { TaskDialog } from '../components/tasks/TaskDialog';
+import { TaskBoard } from '../components/tasks/TaskBoard';
 import { ProjectManagerDialog } from '../components/tasks/ProjectManagerDialog';
 
 type TaskView = TaskListParams['view'];
@@ -60,6 +70,7 @@ const SORT_OPTIONS: Array<{ value: TaskSort; label: string }> = [
   { value: 'createdAt', label: 'Recently created' },
   { value: 'updatedAt', label: 'Recently updated' },
   { value: 'title', label: 'Title (A–Z)' },
+  { value: 'manual', label: 'Manual order' },
 ];
 
 const PAGE_STEP = 20;
@@ -80,6 +91,7 @@ export default function TasksPage() {
   const [priority, setPriority] = useState('');
   const [category, setCategory] = useState('');
   const [projectId, setProjectId] = useState('');
+  const [tag, setTag] = useState('');
   const [sort, setSort] = useState<TaskSort>('dueDate');
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
@@ -88,6 +100,9 @@ export default function TasksPage() {
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [boardMode, setBoardMode] = useState(false);
+  const [quickText, setQuickText] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const setView = (next: TaskView) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -99,32 +114,104 @@ export default function TasksPage() {
   // Restart pagination whenever the query shape changes.
   useEffect(() => {
     setVisibleCount(PAGE_STEP);
-  }, [view, debouncedSearch, priority, category, projectId, sort, direction, today]);
+  }, [view, debouncedSearch, priority, category, projectId, tag, sort, direction, today]);
 
-  const params = useMemo<TaskListParams>(
-    () => ({
-      view,
-      today,
-      limit: visibleCount,
-      sort,
-      direction,
-      ...(debouncedSearch ? { search: debouncedSearch } : {}),
-      ...(priority ? { priority } : {}),
-      ...(category ? { category } : {}),
-      ...(projectId ? { projectId } : {}),
-    }),
-    [view, today, visibleCount, sort, direction, debouncedSearch, priority, category, projectId],
-  );
-
-  const tasksQuery = useTasks(params);
+  const tasksQuery = useTasks({
+    view: boardMode ? 'all' : view,
+    today,
+    limit: boardMode ? 100 : visibleCount,
+    sort,
+    direction,
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
+    ...(priority ? { priority } : {}),
+    ...(category ? { category } : {}),
+    ...(projectId ? { projectId } : {}),
+    ...(tag.trim() ? { tag: tag.trim().replace(/^#/, '') } : {}),
+  });
   const statsQuery = useTaskStats(today);
   const { data: projects = [] } = useProjects();
+  const { data: templates = [] } = useTaskTemplates();
   const deleteTask = useDeleteTask();
+  const quickAdd = useQuickAddTask();
+  const applyTemplate = useApplyTemplate();
+  const bulkAction = useBulkTaskAction();
+  const reorderTasks = useReorderTasks();
 
   const stats = statsQuery.data;
   const tasks = tasksQuery.data?.items ?? [];
   const pagination = tasksQuery.data?.pagination;
-  const hasFilters = Boolean(search.trim() || priority || category || projectId);
+  const hasFilters = Boolean(search.trim() || priority || category || projectId || tag.trim());
+
+  const toggleSelected = (id: string) => {
+    setSelectedIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleQuickAdd = async (event: FormEvent) => {
+    event.preventDefault();
+    const text = quickText.trim();
+    if (!text) return;
+    try {
+      const result = await quickAdd.mutateAsync({ text, today });
+      const details = [
+        result.parsed.dueDate
+          ? `due ${result.parsed.dueDate}${result.parsed.dueTime ? ` ${result.parsed.dueTime}` : ''}`
+          : null,
+        result.parsed.priority ? `${result.parsed.priority} priority` : null,
+        result.parsed.tags.length ? `#${result.parsed.tags.join(' #')}` : null,
+        result.parsed.estimateMinutes ? `~${result.parsed.estimateMinutes}m` : null,
+      ].filter(Boolean);
+      toast.success(
+        details.length > 0
+          ? `Added "${result.task.title}" (${details.join(' · ')}).`
+          : `Added "${result.task.title}".`,
+      );
+      setQuickText('');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const runBulk = async (
+    action: 'complete' | 'reopen' | 'delete' | 'update',
+    payload?: Record<string, unknown>,
+  ) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    try {
+      const result = await bulkAction.mutateAsync({ action, ids, payload });
+      toast.success(`${result.affected} task${result.affected === 1 ? '' : 's'} updated.`);
+      setSelectedIds(new Set());
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const moveTask = async (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= tasks.length) return;
+    const ids = tasks.map((task) => task.id);
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    try {
+      await reorderTasks.mutateAsync(ids);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+
+  const handleApplyTemplate = async (templateId: string) => {
+    if (!templateId) return;
+    try {
+      const task = await applyTemplate.mutateAsync({ id: templateId });
+      toast.success(`Added "${task.title}" from template.`);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
 
   const projectMap = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
@@ -136,6 +223,7 @@ export default function TasksPage() {
     setPriority('');
     setCategory('');
     setProjectId('');
+    setTag('');
   };
 
   const tabOptions = useMemo(
@@ -322,17 +410,98 @@ export default function TasksPage() {
         )}
       </section>
 
+      {/* Quick add + templates */}
+      <section className="mb-4 space-y-2.5">
+        <form onSubmit={handleQuickAdd} className="card flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Sparkles
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-accent"
+              aria-hidden="true"
+            />
+            <Input
+              aria-label="Quick add task"
+              placeholder="Quick add: Pay invoice tomorrow at 14:00 !high #finance ~30m"
+              value={quickText}
+              maxLength={500}
+              className="pl-10"
+              onChange={(event) => setQuickText(event.target.value)}
+            />
+          </div>
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              loading={quickAdd.isPending}
+              disabled={!quickText.trim()}
+              className="shrink-0"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Quick add
+            </Button>
+            {templates.length > 0 ? (
+              <Select
+                aria-label="Apply a task template"
+                defaultValue=""
+                className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+                onChange={(event) => {
+                  const value = event.target.value;
+                  event.target.value = '';
+                  void handleApplyTemplate(value);
+                }}
+              >
+                <option value="">Use template…</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.name}
+                  </option>
+                ))}
+              </Select>
+            ) : null}
+          </div>
+        </form>
+        <p className="px-1 text-[11.5px] text-muted">
+          Natural language works: dates (today, tomorrow, friday, in 3d, @2026-03-01),
+          times (at 14:00), priority (<span className="font-medium">!high</span>, p1), tags
+          (#tag), estimates (~45m, ~1h) and repeats (!daily, !weekly).
+        </p>
+      </section>
+
       {/* Views + toolbar */}
       <section className="mb-5 space-y-3">
-        <div className="no-scrollbar -mx-1 overflow-x-auto px-1 pb-1">
-          <SegmentedControl
-            options={tabOptions}
-            value={view}
-            onChange={setView}
-            ariaLabel="Task views"
-            fill
-            className="min-w-max sm:w-auto"
-          />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="no-scrollbar -mx-1 min-w-0 overflow-x-auto px-1 pb-1">
+            <SegmentedControl
+              options={tabOptions}
+              value={view}
+              onChange={setView}
+              ariaLabel="Task views"
+              fill
+              className="min-w-max sm:w-auto"
+            />
+          </div>
+          <div className="flex shrink-0 gap-1 rounded-xl border border-line bg-surface2/40 p-1 text-[12px] font-medium">
+            <button
+              type="button"
+              onClick={() => setBoardMode(false)}
+              aria-pressed={!boardMode}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${
+                !boardMode ? 'bg-surface text-ink shadow-soft' : 'text-muted hover:text-ink'
+              }`}
+            >
+              <ListTodo className="h-3.5 w-3.5" aria-hidden="true" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setBoardMode(true)}
+              aria-pressed={boardMode}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 transition-colors ${
+                boardMode ? 'bg-surface text-ink shadow-soft' : 'text-muted hover:text-ink'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+              Board
+            </button>
+          </div>
         </div>
 
         <div className="card p-3.5 sm:p-4">
@@ -362,7 +531,15 @@ export default function TasksPage() {
               ) : null}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+              <Input
+                type="text"
+                aria-label="Filter by tag"
+                placeholder="#tag"
+                value={tag}
+                maxLength={25}
+                onChange={(event) => setTag(event.target.value)}
+              />
               <Select
                 aria-label="Filter by priority"
                 value={priority}
@@ -441,6 +618,7 @@ export default function TasksPage() {
                     {projectMap.get(projectId)?.name ?? 'Project'}
                   </Badge>
                 ) : null}
+                {tag.trim() ? <Badge tone="accent">#{tag.trim().replace(/^#/, '')}</Badge> : null}
                 {debouncedSearch ? <Badge tone="accent">“{debouncedSearch}”</Badge> : null}
                 {sort !== 'dueDate' || direction !== 'asc' ? (
                   <Badge tone="neutral">
@@ -465,6 +643,58 @@ export default function TasksPage() {
         </div>
       </section>
 
+      {/* Bulk action bar */}
+      {selectedIds.size > 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-accent/30 bg-accent/[0.06] px-4 py-3">
+          <span className="mr-1 text-[12.5px] font-semibold text-ink">
+            {selectedIds.size} selected
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={bulkAction.isPending}
+            onClick={() => void runBulk('complete')}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Complete
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={bulkAction.isPending}
+            onClick={() => void runBulk('reopen')}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            Reopen
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={bulkAction.isPending}
+            onClick={() => void runBulk('update', { priority: 'high' })}
+          >
+            Set high priority
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={bulkAction.isPending}
+            onClick={() => void runBulk('delete')}
+            className="text-danger"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Delete
+          </Button>
+          <button
+            type="button"
+            onClick={() => setSelectedIds(new Set())}
+            className="ml-auto text-[12px] font-medium text-muted hover:text-ink"
+          >
+            Clear selection
+          </button>
+        </div>
+      ) : null}
+
       {/* Task list */}
       <section aria-label="Tasks" aria-live="polite">
         {tasksQuery.isLoading ? (
@@ -482,6 +712,16 @@ export default function TasksPage() {
               Try again
             </Button>
           </div>
+        ) : boardMode ? (
+          <TaskBoard
+            tasks={tasks}
+            projectMap={projectMap}
+            today={today}
+            timeFormat={timeFormat}
+            onEdit={setEditingTask}
+            onRequestDelete={setTaskToDelete}
+            onAddTask={() => setCreateOpen(true)}
+          />
         ) : tasks.length === 0 ? (
           hasFilters ? (
             <EmptyState
@@ -551,16 +791,44 @@ export default function TasksPage() {
             </div>
 
             <div className={cn('space-y-3', tasksQuery.isFetching && 'opacity-80 transition-opacity')}>
-              {tasks.map((task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  project={task.projectId ? projectMap.get(task.projectId) : undefined}
-                  today={today}
-                  timeFormat={timeFormat}
-                  onEdit={setEditingTask}
-                  onRequestDelete={setTaskToDelete}
-                />
+              {tasks.map((task, index) => (
+                <div key={task.id} className="flex items-start gap-2">
+                  {sort === 'manual' ? (
+                    <div className="flex shrink-0 flex-col gap-1 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => void moveTask(index, -1)}
+                        disabled={index === 0 || reorderTasks.isPending}
+                        aria-label={`Move ${task.title} up`}
+                        className="grid h-6 w-6 place-items-center rounded-md border border-line bg-surface text-muted hover:text-ink disabled:opacity-40"
+                      >
+                        <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void moveTask(index, 1)}
+                        disabled={index === tasks.length - 1 || reorderTasks.isPending}
+                        aria-label={`Move ${task.title} down`}
+                        className="grid h-6 w-6 place-items-center rounded-md border border-line bg-surface text-muted hover:text-ink disabled:opacity-40"
+                      >
+                        <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : null}
+                  <div className="min-w-0 flex-1">
+                    <TaskCard
+                      task={task}
+                      project={task.projectId ? projectMap.get(task.projectId) : undefined}
+                      today={today}
+                      timeFormat={timeFormat}
+                      onEdit={setEditingTask}
+                      onRequestDelete={setTaskToDelete}
+                      selectable
+                      selected={selectedIds.has(task.id)}
+                      onToggleSelect={() => toggleSelected(task.id)}
+                    />
+                  </div>
+                </div>
               ))}
             </div>
 

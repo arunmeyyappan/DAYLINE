@@ -5,6 +5,8 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      /** Token id (`jti`) of the authenticated session, when available. */
+      authTokenId?: string;
     }
   }
 }

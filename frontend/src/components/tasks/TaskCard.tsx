@@ -7,12 +7,13 @@ import {
   CircleCheck,
   Clock,
   FolderKanban,
+  Link2,
   Pencil,
   Repeat,
   Trash2,
 } from 'lucide-react';
 import type { Project, Task, TimeFormat } from '../../types';
-import { CATEGORY_META, formatTimeValue } from '../../lib/constants';
+import { CATEGORY_META, formatMinutes, formatTimeValue } from '../../lib/constants';
 import { describeDue, todayKey } from '../../lib/dates';
 import { cn } from '../../lib/utils';
 import { getErrorMessage } from '../../lib/api';
@@ -32,6 +33,9 @@ interface TaskCardProps {
   onEdit: (task: Task) => void;
   onRequestDelete: (task: Task) => void;
   compact?: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
 }
 
 const PRIORITY_TONE = {
@@ -56,6 +60,9 @@ export function TaskCard({
   onEdit,
   onRequestDelete,
   compact = false,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
 }: TaskCardProps) {
   const complete = useCompleteTask();
   const reopen = useReopenTask();
@@ -118,6 +125,15 @@ export function TaskCard({
       />
 
       <div className="flex items-start gap-3">
+        {selectable ? (
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={() => onToggleSelect?.()}
+            aria-label={`Select task: ${task.title}`}
+            className="mt-1.5 h-4 w-4 shrink-0 cursor-pointer accent-[rgb(var(--accent))]"
+          />
+        ) : null}
         <button
           type="button"
           onClick={() => void handleToggle()}
@@ -230,6 +246,27 @@ export function TaskCard({
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 {formatTimeValue(task.dueTime, timeFormat)}
               </span>
+            ) : null}
+            {task.estimateMinutes ? (
+              <Badge tone="outline">Est. {formatMinutes(task.estimateMinutes)}</Badge>
+            ) : null}
+            {task.focusMinutes > 0 ? (
+              <Badge
+                tone={
+                  task.estimateMinutes && task.focusMinutes > task.estimateMinutes
+                    ? 'warning'
+                    : 'success'
+                }
+              >
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                {formatMinutes(task.focusMinutes)} focused
+              </Badge>
+            ) : null}
+            {task.dependsOn.length > 0 ? (
+              <Badge tone="neutral">
+                <Link2 className="h-3 w-3" aria-hidden="true" />
+                {task.dependsOn.length} dependenc{task.dependsOn.length === 1 ? 'y' : 'ies'}
+              </Badge>
             ) : null}
           </div>
 

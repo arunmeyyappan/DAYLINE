@@ -8,13 +8,14 @@ It is a complete full-stack application: a React + TypeScript single-page app ba
 
 ## Highlights
 
-- **Overview dashboard** — daily progress, next-up schedule, a quick-start focus timer, productivity score, upcoming deadlines/tasks, quick actions, a short daily summary and notes. Widgets can be shown, hidden and reordered, and the layout is saved per account.
+- **Overview dashboard** — daily progress, next-up schedule, a quick-start focus timer, productivity score, upcoming deadlines/tasks, quick actions, a short daily summary and notes. Widgets can be shown, hidden and reordered, and the layout is saved per account. New **Mini Calendar** and **Goal Progress** widgets provide a compact month view with event indicators and a quick glance at daily/weekly focus goals.
 - **Task manager** — create, edit, complete, reopen and delete tasks; views for Today, Upcoming, Overdue, Completed and All; search, priority/category/project filters, sorting, pagination, subtasks, tags, projects, optional due times and reminders, and recurring tasks (daily, weekdays, weekly, monthly) that generate their next occurrence exactly once on completion.
 - **Calendar & timeline** — month view, day timeline with 15-minute snapping, click an empty slot to add an event, drag vertically to reschedule, overlap-aware event layout, per-day summary strip, and a daily deadline strip fed by tasks due that day.
 - **Focus Room** — a persistent Pomodoro-style timer with focus / short break / long break modes, task linking, focus goal notifications, procedural Web Audio ambience (no external media files), session history and a distraction-free fullscreen mode.
-- **Analytics** — real charts computed only from stored data: productivity scores, tasks completed, focus minutes and scheduled time over presets (`This week`, `This month`, `Last 30 days`, `Last 90 days`) or a custom range of up to a year, category breakdowns and data-driven insights. Sparse or empty accounts get explicit empty states instead of invented numbers.
-- **Settings** — profile and timezone, light/dark/system theme, week start, 12h/24h clock, focus defaults, daily focus goal, reminder preferences, dashboard layout, project management, JSON data export, and password-confirmed account deletion (which removes the account's data).
-- **Accounts & security** — email/password registration and login, optional **Continue with Google** OAuth sign-in, httpOnly cookie sessions, protected API and client routes, and strict per-user data isolation.
+- **Analytics** — real charts computed only from stored data: productivity scores, tasks completed, focus minutes and scheduled time over presets (`This week`, `This month`, `Last 30 days`, `Last 90 days`) or a custom range of up to a year, category breakdowns and data-driven insights. **Phase 5 adds**: activity heatmap, per-project statistics, custom period comparisons, goal adherence trends, and CSV/PDF export.
+- **Weekly Review** — a dedicated page (`/review`) to reflect on your progress with period presets, key metrics, focus trend chart, and goal adherence summary.
+- **Settings** — profile and timezone, light/dark/system theme with **Sunrise/Ocean/Midnight** variants, **accent colour picker**, **accessibility options** (reduced motion, high contrast, font scale), timezone auto-sync, week start, 12h/24h clock, focus defaults, daily/weekly focus goals, reminder preferences, dashboard layout with widget sizes, project management, JSON data export, **full server-side data export**, and account deletion. **Command palette (⌘K)** provides instant keyboard navigation to any page or action.
+- **Accounts & security** — email/password registration with email OTP verification, password login, optional **Continue with Google** OAuth sign-in, httpOnly cookie sessions, protected API and client routes, and strict per-user data isolation.
 
 ---
 
@@ -23,9 +24,32 @@ It is a complete full-stack application: a React + TypeScript single-page app ba
 | Layer | Technologies |
 | --- | --- |
 | Frontend | React 18, TypeScript, Vite 6, Tailwind CSS 3, Framer Motion, Lucide icons, React Router 6, Zustand 5, TanStack Query 5, Recharts, React Hot Toast, date-fns, Zod |
-| Backend | Node.js 20+, TypeScript, Express 4, MongoDB / MongoDB Atlas, Mongoose 8, Zod validation, JWT (`jsonwebtoken`), bcryptjs, Google OAuth (`google-auth-library`), Helmet, `express-rate-limit`, `cookie-parser`, CORS allowlist |
+| Backend | Node.js 20+, TypeScript, Express 4, MongoDB / MongoDB Atlas, Mongoose 8, Zod validation, JWT (`jsonwebtoken`), bcryptjs, Google OAuth (`google-auth-library`), Nodemailer (OTP email), Cloudinary (avatar storage), Helmet, `express-rate-limit`, `cookie-parser`, CORS allowlist |
 | Tests | Vitest, Supertest (API integration tests against MongoDB), Testing Library + jsdom (frontend unit tests) |
-| Tooling | npm workspaces, ESLint, `tsx`, `concurrently` |
+| Tooling | npm workspaces, ESLint, `tsx`, `concurrently`, Docker, Docker Compose |
+
+---
+
+## Docker (recommended for production)
+
+A `docker-compose.yml` is provided at the repository root. It runs three services:
+
+- **mongodb** — MongoDB 7 with a health check
+- **api** — Backend API (port 4000)
+- **web** — Frontend served via Nginx (port 5173)
+
+```bash
+# Copy env and fill in required values
+cp backend/.env.example backend/.env
+# Edit backend/.env with your JWT_SECRET, MONGODB_URI, etc.
+
+docker compose up --build
+```
+
+- API will be at `http://localhost:4000`
+- Web app will be at `http://localhost:5173`
+
+Each service has its own `Dockerfile` (`backend/Dockerfile`, `frontend/Dockerfile`) and the frontend uses an Nginx config (`frontend/nginx.conf`) with SPA fallback and API proxying.
 
 ---
 
@@ -34,7 +58,7 @@ It is a complete full-stack application: a React + TypeScript single-page app ba
 - **Node.js 20 or newer** and npm 10+
 - **MongoDB** running locally (e.g. `mongodb://127.0.0.1:27017`) or a MongoDB Atlas connection string
 
-No other services, external APIs or background workers are required. Apart from optional Google Sign-In, DAYLINE has no PWA/service-worker layer, no WebSocket layer and no third-party integrations.
+No other services, external APIs or background workers are required. Google Sign-In, SMTP email delivery and Cloudinary avatar uploads are optional — apart from Google Sign-In, DAYLINE has no PWA/service-worker layer, no WebSocket layer and no third-party integrations. Without SMTP configured, verification codes are printed to the API console (useful for local development).
 
 ---
 
@@ -59,7 +83,7 @@ npm run dev
 
 Vite proxies `/api` requests to `http://localhost:4000` during development.
 
-`npm run setup` copies `backend/.env.example` to `backend/.env` (never overwriting an existing file) and fills `JWT_SECRET` with 48 random bytes. Review `MONGODB_URI`, `CLIENT_ORIGIN` and the optional Google Sign-In variables in `backend/.env` if your setup differs from the defaults.
+`npm run setup` copies `backend/.env.example` to `backend/.env` (never overwriting an existing file) and fills `JWT_SECRET` with 48 random bytes. Review `MONGODB_URI`, `CLIENT_ORIGIN`, the optional Google Sign-In variables and the SMTP / OTP settings in `backend/.env` if your setup differs from the defaults. SMTP is blank by default, so registration codes appear in the API console until you configure a mail transport.
 
 ---
 
@@ -119,6 +143,20 @@ Workspace-specific scripts are also available with `-w backend` / `-w frontend` 
 | `GOOGLE_CLIENT_ID` | No | — | Google OAuth Web client ID. Leave blank to disable Google Sign-In. |
 | `GOOGLE_CLIENT_SECRET` | No | — | Google OAuth Web client secret (server-side only). |
 | `GOOGLE_REDIRECT_URI` | No | — | Must exactly match an Authorized redirect URI on the Google OAuth client, e.g. `http://localhost:4000/api/auth/google/callback`. |
+| `CLOUDINARY_CLOUD_NAME` | No | — | Cloudinary cloud name for signed avatar uploads. Leave blank to disable avatar uploads. |
+| `CLOUDINARY_API_KEY` | No | — | Cloudinary API key (server-side only). |
+| `CLOUDINARY_API_SECRET` | No | — | Cloudinary API secret (server-side only). |
+| `SMTP_HOST` | No | — | SMTP server host. Leave blank to disable email and print OTP codes to the API console. |
+| `SMTP_PORT` | No | `587` | SMTP port (465 uses implicit TLS). |
+| `SMTP_USER` | No | — | SMTP username. |
+| `SMTP_PASS` | No | — | SMTP password / app password. |
+| `SMTP_FROM_NAME` | No | `DAYLINE` | Display name on outgoing OTP emails. |
+| `SMTP_FROM` | No | — | From address for outgoing OTP emails. All of `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` must be set to enable email delivery. |
+| `OTP_LENGTH` | No | `6` | Number of digits in OTP codes (4–10). |
+| `OTP_EXPIRES_IN_MINUTES` | No | `10` | How long an OTP code remains valid. |
+| `OTP_MAX_ATTEMPTS` | No | `5` | Failed verification attempts allowed per code. |
+| `OTP_RESEND_COOLDOWN_SECONDS` | No | `60` | Minimum wait between code requests for the same email (0 disables). |
+| `OTP_MAX_PER_HOUR` | No | `10` | Maximum OTP codes issued to one email in a rolling hour. |
 | `MONGODB_URI_TEST` | No | `mongodb://127.0.0.1:27017/dayline_test` | Dedicated database used by the automated API tests (collections are cleared between tests — never point this at real data). |
 | `SERVE_STATIC` | No | `true` | In production, serve `frontend/dist` from Express. Set `false` to disable. |
 
@@ -145,14 +183,14 @@ DAYLINE/
 │     ├─ config/                # validated env + database connection
 │     ├─ constants.ts           # shared categories, priorities, widget ids, labels
 │     ├─ models/                # User, UserSettings, Task, Project, CalendarEvent,
-│     │                         # FocusSession, DailyStatistics, Note, Notification
+│     │                         # FocusSession, DailyStatistics, Note, Notification, OtpCode
 │     ├─ validators/            # Zod schemas for bodies, queries and params
 │     ├─ middleware/            # auth, validation, sanitisation, rate limits, errors
-│     ├─ services/              # business logic (auth, tasks, focus, analytics, …)
+│     ├─ services/              # business logic (auth, otp, tasks, focus, analytics, …)
 │     ├─ controllers/           # thin HTTP adapters
 │     ├─ routes/                # /api/* routers
-│     ├─ utils/                 # date helpers, JWT/cookie helpers, responses, errors
-│     ├─ scripts/seed.ts        # explicit opt-in demo seeder
+│     ├─ utils/                 # date helpers, JWT/cookie helpers, Cloudinary config, responses, errors
+│     ├─ scripts/               # opt-in demo seeder + duplicate-active-session migration
 │     └─ tests/                 # Supertest integration tests + helpers/setup
 └─ frontend/
    ├─ .env.example
@@ -186,15 +224,25 @@ DAYLINE/
 - Loading skeletons, error retry states and helpful empty states throughout.
 
 ### Tasks (`/tasks`)
-- Views: **Today**, **Upcoming**, **Overdue**, **Completed** and **All**, computed per user timezone.
-- Search by title/description/tags, filter by priority, category and project, sort by due date, priority, title or creation/update date, and paginate.
-- Create/edit dialog with title, description, due date/time, priority, category, project, tags, optional `reminderAt`, recurrence and subtasks.
+- Views: **Today**, **Upcoming**, **Overdue**, **Completed** and **All**, computed per user timezone, plus a **List / Board** toggle. The board groups tasks into To do / In progress / Done columns and moves them with drag-and-drop or quick buttons (stage stays in sync with completion).
+- **Quick add** parses natural language: dates (`today`, `tomorrow`, `friday`, `next monday`, `in 3d`, `@YYYY-MM-DD`), times (`at 14:00`, `@HH:mm`), priority (`!high`, `p1`–`p4`), tags (`#tag`), estimates (`~45m`, `~1h`, `est:90m`) and recurrence (`!daily`, `!weekdays`, `!weekly`, `!monthly`). A preview endpoint (`POST /api/tasks/quick-add/preview`) returns the parsed result without saving.
+- **Templates** can be saved from the task dialog and applied from the toolbar; **habits** live on their own page (below).
+- Search by title, description, tags or subtask titles, filter by tag, priority, category and project, sort by due date, priority, title, created/updated time or **manual order** (with up/down reordering), and paginate.
+- Multi-select tasks for **bulk actions**: complete, reopen, set priority, delete.
+- Tasks show **estimate vs actual focus** (focus minutes aggregate completed focus sessions linked to the task) and dependency counts. Dependencies gate completion (returns `409 DEPENDENCIES_INCOMPLETE` until prerequisites are done) and cycles are rejected.
+- Create/edit dialog with title, description, due date/time, priority, category, project, tags, estimate, board stage, dependencies, optional `reminderAt`, recurrence and subtasks; can save the current shape as a reusable template.
 - Complete/reopen/delete with confirmations and toasts. Completing a recurring task creates the next occurrence once; reopening never duplicates it.
 - Project manager dialog for creating, renaming, recolouring, archiving and deleting projects (tasks are kept and unassigned on deletion).
+
+### Habits (`/habits`)
+- Create daily, weekday or weekly habits with a weekly target and category.
+- Check in/uncheck any of the last seven days or today; each card shows current and best streaks plus weekly progress.
+- Delete a habit with confirmation. Streaks and check-ins are computed per user from stored `completedDates`.
 
 ### Calendar & Timeline (`/calendar`)
 - Month grid with event indicators; selecting a day opens the day timeline.
 - Timeline renders events from 00:00–24:00 in 56 px hour rows with overlap lanes, and a task-deadline strip for that day.
+- A pending-task palette above the timeline lets you **drag a task onto the timeline** to create a focus block (using its estimate or 30 minutes, snapped to 15 minutes) and immediately start a focus timer for it.
 - Click an empty slot to add an event at that time; drag an event vertically (15-minute snapping) to reschedule it via `PATCH /api/events/:id`.
 - Event dialog supports title, description, date, start/end times, category, location and reminder lead time.
 
@@ -210,22 +258,35 @@ DAYLINE/
 - Presets and custom date ranges, capped at 366 days.
 - KPIs: tasks completed, focus minutes, sessions, scheduled time, average score, streaks, global task completion rate and comparison with the immediately preceding equal-length period.
 - Charts: daily productivity score + tasks completed + focus minutes (composed chart), scheduled vs focus minutes, and a category breakdown with minutes per category.
+- **Phase 5 additions**: activity heatmap with daily intensity levels, per-project statistics with focus minutes and completion rates, custom period comparisons with delta metrics, goal adherence trends (daily & weekly), and CSV/PDF export.
 - Insights: most productive day, average daily focus minutes, task completion rate, best focus streak, most active category and active days.
 - Everything is derived from the database for the signed-in user. If there is not enough data, the page shows a clear empty state and narrative copy explains what will appear.
 
+### Weekly Review (`/review`)
+- Dedicated reflection page with period presets (week/month/quarter) and custom range.
+- Key metrics: tasks completed, focus time, productivity score, focus streak.
+- Focus trend chart across the selected period.
+- Insights cards with data-driven observations.
+- Goal adherence summary (daily/weekly progress, streaks).
+- Export buttons for CSV and PDF reports.
+
 ### Settings (`/settings`)
-- Profile (name, timezone), theme (light / dark / system), week start, time format, focus durations, daily focus goal and reminder preferences.
-- Dashboard widget visibility/order, project management.
-- Data export as a JSON download (account profile, settings, projects, tasks, events, focus sessions, notes, analytics, task/focus stats).
+- Profile (name, timezone), theme (light / dark / system / **Sunrise / Ocean / Midnight**), **accent colour picker**, **accessibility options** (reduced motion, high contrast, font scale), **timezone auto-sync**, week start, time format, focus durations, daily/weekly focus goals and reminder preferences.
+- Dashboard widget visibility/order with **size options** (small, medium, large, full-width), **Mini Calendar** and **Goal Progress** widgets, project management.
+- Data export as a JSON download (account profile, settings, projects, tasks, events, focus sessions, notes, analytics, task/focus stats) and **full server-side data export** (`/api/export/full`).
 - Log out, and delete account (password accounts confirm their password; Google-only accounts use a final explicit confirmation).
-- Settings changes are persisted to MongoDB and reflected immediately across the app (theme, clock format, week start, focus timer defaults, reminders).
+- Settings changes are persisted to MongoDB and reflected immediately across the app (theme, accent colour, accessibility options, clock format, week start, focus timer defaults, reminders).
+- **Security & sign-in** — set or change a password, change the account email with OTP confirmation, link/unlink Google (server-side OAuth redirect), review active sessions (device, IP, last activity) and sign out one device or all others, and see recent authentication activity. Account deletion lives at the bottom of this section.
+- **Command palette (⌘K)** — instant keyboard navigation to any page, action or help topic.
 
 ### Authentication
-- `/login` and `/register` with client + server validation, show/hide password, helpful error messages and safe redirect back to the originally requested page.
+- `/login` and `/register` with client + server validation, show/hide password, helpful error messages and safe redirect back to the originally requested page. Login supports **password** or **email one-time code** modes; `/forgot-password` resets a password with an emailed code (and signs out every session); `/verify-email` confirms the address for legacy accounts that sign in with `EMAIL_NOT_VERIFIED`.
 - **Continue with Google / Sign up with Google** starts the server-side Google OAuth 2.0 authorization-code flow. The backend verifies the returned Google ID token, then issues the same httpOnly JWT cookie used by email/password login.
-- A new Google user gets default settings, a light theme and a welcome notification, with no password set. If an email/password account already exists for the same **verified** Google email, the Google identity is linked to that account (its data and password login are kept). Linking a different Google account to an already-linked email is rejected.
-- Google-only accounts can sign in only with Google and can delete their account with one explicit confirmation instead of a password.
-- Registration starts with clean defaults, a welcome notification and a light theme.
+- A new Google user gets default settings, a light theme and a welcome notification, with no password set and a verified email. If an email/password account already exists for the same **verified** Google email, the Google identity is linked to that account (its data and password login are kept, and its email is marked verified). Linking a different Google account to an already-linked email is rejected. Signed-in users can also start the link flow from Settings; linking requires the Google account's email to match the account email.
+- Google-only accounts can sign in only with Google and can delete their account with one explicit confirmation instead of a password. Unlinking Google requires a password to be set first.
+- Email/password registration is two-step: `POST /api/auth/register` validates the details and emails an OTP without creating a user or session; `POST /api/auth/verify-otp` consumes the code, creates the account with a welcome notification and light theme, and sets the session cookie. `POST /api/auth/send-otp` resends the code (subject to the resend cooldown), and the UI reads the active OTP policy from the public `GET /api/auth/config` endpoint.
+- Existing accounts created before email verification was introduced are grandfathered by `markLegacyUsersVerified` on server boot. Accounts that are still unverified are prompted to verify rather than being locked out.
+- With SMTP unconfigured, OTP codes are printed to the API server console instead of being emailed. In production configure the `SMTP_*` variables so codes reach real inboxes.
 
 ---
 
@@ -238,7 +299,7 @@ The timer never depends on a JavaScript interval "counting down" in memory:
 3. **Recovery.** On load the client calls `GET /api/focus/active` and adopts the active session. The server auto-completes running sessions whose end time has passed (with a small 2-second grace window) and returns the authoritative state.
 4. **Pause/resume correctness.** Pausing stores `pausedAt`; resuming folds the paused duration into `totalPausedMs` and shifts the absolute end time. Completing a paused session excludes paused time from `durationMinutes`.
 5. **Exactly-once completion.** Completion is an atomic `findOneAndUpdate` guarded by `status: { $in: ['running', 'paused'] }`. Retries return the existing completed record (`alreadyCompleted: true`) and never create duplicate session records or double-count minutes. The client also ignores concurrent duplicate finish requests, keeps running state on transient network failures and retries with a throttled guard.
-6. **Single active session per user.** Attempting to start another session returns `409 CONFLICT` with the existing active payload in `error.details`, which the client adopts instead of creating a second timer.
+6. **Single active session per user.** Attempting to start another session returns `409 CONFLICT` with the existing active payload in `error.details`, which the client adopts instead of creating a second timer. On boot, the server first runs a one-time cleanup (`fixDuplicateActiveSessions`) that cancels older duplicate active sessions, then creates a unique partial index on `{ userId }` for `running`/`paused` sessions so the database enforces the invariant even under races.
 
 ---
 
@@ -249,6 +310,7 @@ The timer never depends on a JavaScript interval "counting down" in memory:
   - When tasks are due that day: `round((0.6 × completedDue / tasksDue + 0.4 × min(focusMinutes / goal, 1)) × 100)`.
   - When no tasks are due: `round(min(focusMinutes / goal, 1) × 100)`.
 - Only completed sessions of type `focus` count toward focus minutes and streaks; breaks, cancelled sessions and running sessions are excluded.
+- Weekly series (`granularity=week`) bucket days according to the user's saved `weekStartsOn` setting (Monday by default, or Sunday).
 - `GET /api/analytics/daily?date=` refreshes and returns a materialised daily snapshot (`DailyStatistics`) for lightweight daily summaries.
 - Demo data is confined to the explicitly seeded `demo@dayline.app` account and is always labelled as demo data.
 
@@ -271,9 +333,11 @@ All responses use a consistent envelope:
 
 | Group | Endpoints |
 | --- | --- |
-| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/google`, `GET /api/auth/google/callback`, `GET/PATCH/DELETE /api/auth/me` |
+| Auth | `GET /api/auth/config`, `POST /api/auth/register`, `POST /api/auth/send-otp`, `POST /api/auth/verify-otp`, `POST /api/auth/login`, `POST /api/auth/login/otp`, `POST /api/auth/login/otp/verify`, `POST /api/auth/password/forgot`, `POST /api/auth/password/reset`, `POST /api/auth/email/verify/send`, `POST /api/auth/email/verify/confirm`, `POST /api/auth/logout`, `GET /api/auth/google`, `GET /api/auth/google/callback`, `GET /api/auth/google/link`, `POST /api/auth/google/unlink`, `GET/PATCH/DELETE /api/auth/me`, `PATCH /api/auth/password`, `POST /api/auth/email/change/request`, `POST /api/auth/email/change/confirm`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions`, `DELETE /api/auth/sessions/:id`, `GET /api/auth/activity` |
 | Settings | `GET /api/settings`, `PATCH /api/settings` |
-| Tasks | `GET /api/tasks` (`view`, `today`, `dueDate`, `search`, `priority`, `category`, `projectId`, `sort`, `direction`, `page`, `limit`), `GET /api/tasks/stats`, `GET/POST /api/tasks`, `GET/PATCH/DELETE /api/tasks/:id`, `POST /api/tasks/:id/complete`, `POST /api/tasks/:id/reopen` |
+| Tasks | `GET /api/tasks` (`view`, `today`, `dueDate`, `search`, `priority`, `category`, `projectId`, `tag`, `stage`, `sort`, `direction`, `page`, `limit`), `GET /api/tasks/stats`, `GET/POST /api/tasks`, `GET/PATCH/DELETE /api/tasks/:id`, `POST /api/tasks/:id/complete`, `POST /api/tasks/:id/reopen`, `POST /api/tasks/quick-add`, `POST /api/tasks/quick-add/preview`, `POST /api/tasks/bulk`, `PATCH /api/tasks/reorder`, `POST /api/tasks/:id/dependencies`, `DELETE /api/tasks/:id/dependencies/:dependsOnId` |
+| Task templates | `GET/POST /api/task-templates`, `GET/PATCH/DELETE /api/task-templates/:id`, `POST /api/task-templates/:id/apply` |
+| Habits | `GET/POST /api/habits`, `PATCH/DELETE /api/habits/:id`, `POST /api/habits/:id/toggle` |
 | Calendar | `GET /api/events?from=&to=`, `POST /api/events`, `PATCH/DELETE /api/events/:id` |
 | Focus | `GET /api/focus/active`, `GET /api/focus/stats?today=`, `GET /api/focus/sessions`, `POST /api/focus/sessions`, `PATCH /api/focus/sessions/:id/pause`, `PATCH /api/focus/sessions/:id/resume`, `POST /api/focus/sessions/:id/complete`, `POST /api/focus/sessions/:id/cancel` |
 | Analytics | `GET /api/analytics/overview`, `/summary`, `/series` (`granularity=day\|week`), `/categories`, `/insights`, `/daily?date=` |
@@ -282,20 +346,23 @@ All responses use a consistent envelope:
 | Notifications | `GET /api/notifications` (`unreadOnly`, `page`, `limit`), `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all` |
 | Health | `GET /api/health` |
 
-All routes except health, login/register and the Google OAuth handshake require authentication. Dates are stored as timezone-free `YYYY-MM-DD` strings and interpreted in the user's configured timezone; timestamps are stored as UTC instants.
+All routes except health, OTP config, register/login/OTP endpoints and the Google OAuth handshake require authentication. Dates are stored as timezone-free `YYYY-MM-DD` strings and interpreted in the user's configured timezone; timestamps are stored as UTC instants.
 
 ---
 
 ## Security
 
 - Passwords hashed with **bcrypt** (12 rounds); hashes are never returned by any endpoint. Google-only accounts have no password hash.
-- Sessions use a signed **JWT in an httpOnly, SameSite=Lax cookie** (Secure in production, 7-day expiry by default). No tokens are stored in `localStorage`.
-- **Google Sign-In** uses the server-side authorization-code flow with a random, single-use `state` value stored in a short-lived httpOnly cookie (CSRF protection). The code is exchanged server-side and the returned Google ID token is verified against `GOOGLE_CLIENT_ID`; only verified Google emails are accepted. The client secret never reaches the browser, and OAuth callback query strings are redacted from request logs.
+- **OTP codes** (registration, passwordless sign-in, password reset, email change and email verification) are generated with `crypto.randomInt`, stored only as bcrypt hashes, expire after `OTP_EXPIRES_IN_MINUTES`, allow at most `OTP_MAX_ATTEMPTS` failed attempts, and are limited atomically per email (resend cooldown + `OTP_MAX_PER_HOUR` hourly cap) and per IP (auth limiter). Pending registration data is stored with the OTP and the `User` row is only created after successful verification. Unknown or ineligible emails receive the same generic response and consume the same rate-limit slot, preventing account enumeration.
+- Sessions use a signed **JWT in an httpOnly, SameSite=Lax cookie** (Secure in production, 7-day expiry by default). Each JWT carries a `jti` matched to an `AuthSession` record, so devices can be listed and revoked individually or all at once; password resets and password changes revoke other sessions. No tokens are stored in `localStorage`.
+- **CSRF protection** uses a double-submit cookie: a readable `dayline_csrf` cookie plus an `X-CSRF-Token` header on every state-changing request. The check is enforced for cookie-authenticated requests and exempts safe methods, Bearer-token API clients and unauthenticated requests (such as login/register).
+- **Auth audit log** records sign-in, OTP, password, email, Google, session and account events per user for the Settings activity feed.
+- **Google Sign-In** uses the server-side authorization-code flow with a random, single-use `state` value stored in a short-lived httpOnly cookie (CSRF protection). The code is exchanged server-side and the returned Google ID token is verified against `GOOGLE_CLIENT_ID`; only verified Google emails are accepted. The client secret never reaches the browser, and OAuth callback query strings are redacted from request logs. Linking is only available through the server redirect flow (no client-supplied Google IDs are accepted).
 - **Zod** validation on every body, query and route parameter; unknown/invalid data is rejected with structured `422` errors.
 - Request payloads are sanitised to strip keys starting with `$` or containing `.` (defence in depth against operator injection).
-- **Helmet** security headers, **CORS allowlist** from `CLIENT_ORIGIN`, body size limits, and **rate limiting** (stricter on auth endpoints).
+- **Helmet** security headers with a strict Content Security Policy (self-only scripts, Cloudinary images, no framing/objects, HTTPS upgrade in production), **CORS allowlist** from `CLIENT_ORIGIN`, body size limits, and **rate limiting** (stricter on auth endpoints).
 - **Per-user isolation** on every query and mutation: accessing another user's task, event, focus session, project, note or notification returns `404`.
-- Account deletion requires the password for password accounts and removes all of the user's data.
+- Account deletion requires the password for password accounts, while Google-only accounts use an explicit confirmation; it removes all of the user's data (tasks, projects, events, focus sessions, statistics, notes, notifications, settings and OTP records) and destroys the user's Cloudinary avatar asset if present.
 - Secrets live only in `backend/.env`, which is git-ignored. No credentials are hardcoded in application code (the demo seeder is opt-in and uses a dedicated demo account).
 
 ---
@@ -306,8 +373,8 @@ All routes except health, login/register and the Google OAuth handshake require 
 npm test
 ```
 
-- **Backend** (`backend/src/tests`, 73 integration tests): Supertest against the real Express app and a dedicated MongoDB database (`MONGODB_URI_TEST`, default `mongodb://127.0.0.1:27017/dayline_test`). Each test starts from a clean database. Coverage includes auth/session/account lifecycle, Google OAuth redirect/state/error handling and account linking, validation, task CRUD/views/filters/sorting/pagination/stats/recurrence, event/project/note CRUD, focus lifecycle (start, duplicate 409 payload, pause/resume, completion idempotency, cancellation, auto-expiry, goal notifications, history filters, streaks), settings/widget normalisation, notifications and analytics math, empty states and cross-user isolation.
-- **Frontend** (Vitest + jsdom, 58 tests): date/utility helpers, the persistent focus timer store state machine (start/404/409/500 handling, pause/resume/reset, completion retries, reload recovery, throttling), the `ProgressRing` component and guest routing/Google button rendering.
+- **Backend** (`backend/src/tests`, 93 integration tests): Supertest against the real Express app and a dedicated MongoDB database (`MONGODB_URI_TEST`, default `mongodb://127.0.0.1:27017/dayline_test`). Each test starts from a clean database. The test environment blanks `SMTP_*` variables so OTP codes are captured from the console during the real two-step registration flow. Coverage includes OTP registration/verification, the public OTP config endpoint, auth/session/account lifecycle, CSRF enforcement and Bearer exemption, active session listing/revocation, password change/reset, passwordless OTP login, email change/verification, Google OAuth redirect/state/error handling and account link/unlink, validation, task CRUD/views/filters/sorting/pagination/stats/recurrence, natural-language quick-add parsing, estimates vs focus minutes, manual reordering, bulk actions, kanban stage sync, dependencies/cycle detection, task templates, habits/streaks, event/project/note CRUD, focus lifecycle (start, duplicate 409 payload, pause/resume, completion idempotency, cancellation, auto-expiry, goal notifications, history filters, streaks), settings/widget normalisation, notifications and analytics math (including `weekStartsOn=0` weekly buckets), empty states and cross-user isolation.
+- **Frontend** (Vitest + jsdom, 60 tests): date/utility helpers, API client CSRF header handling, the persistent focus timer store state machine (start/404/409/500 handling, pause/resume/reset, completion retries, reload recovery, throttling), the `ProgressRing` component and guest routing/Google button rendering.
 
 > The backend test suite requires a running MongoDB instance. It uses `dayline_test` by default and will not touch your development database.
 
@@ -323,14 +390,14 @@ NODE_ENV=production npm start
 - `npm run build` compiles the backend to `backend/dist` and builds the frontend to `frontend/dist` (vendor chunks for React, charts and motion).
 - With `NODE_ENV=production` and `SERVE_STATIC=true` (default), Express serves `frontend/dist` and falls back to `index.html` for client-side routes, so a single process on `PORT` (default 4000) serves both API and UI. Make sure `frontend/.env` is not pointing `VITE_API_URL` at a different host unless you intend a split deployment.
 - Serve the app over **HTTPS** in production so the `Secure` auth cookie is sent; configure a reverse proxy (Nginx, Caddy, a PaaS router) in front of Express as needed.
-- Required production variables: `MONGODB_URI`, `JWT_SECRET` (32+ characters), `CLIENT_ORIGIN` set to your real frontend origin(s), `FRONTEND_URL` set to your real frontend URL, and optionally `PORT`, `JWT_EXPIRES_IN`, `COOKIE_NAME`.
+- Required production variables: `MONGODB_URI`, `JWT_SECRET` (32+ characters), `CLIENT_ORIGIN` set to your real frontend origin(s), `FRONTEND_URL` set to your real frontend URL, the `SMTP_*` variables (otherwise OTP codes are only printed to the server console and users cannot receive them), and optionally `PORT`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `CLOUDINARY_*` (avatar uploads), and `OTP_*` (code length/expiry/attempts/cooldown).
 - For Google Sign-In in production, add `https://<your-domain>/api/auth/google/callback` (matching `GOOGLE_REDIRECT_URI`) to the Google OAuth client's Authorized redirect URIs, and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` on the server.
 - To host the frontend separately on a different site, build with `VITE_API_URL=https://api.example.com/api`, set `SERVE_STATIC=false` on the API, add the frontend origin to `CLIENT_ORIGIN`, and set `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true` so the auth cookie works cross-site.
 - `npm run seed` is intentionally blocked when `NODE_ENV=production` unless `--force` is passed.
 
 ### Notes and intentional boundaries
 
-- Reminders (events and task `reminderAt`) and browser notifications are evaluated client-side by `ReminderWatcher` while the app is open in a browser tab; there is no email/push delivery service.
-- Password reset / email verification flows are not included; registration and login are immediate.
+- **Reminders & Push Notifications** — in-app reminders for tasks and events with browser notification support; web push notifications via VAPID/Web Push protocol; background scheduler with timezone handling and retry logic.
+- Registration requires email OTP verification; existing sessions without a `jti` remain valid, while new logins are tracked as revocable sessions.
 - Calendar events do not recur; recurring tasks support daily, weekdays, weekly and monthly schedules.
-- The app deliberately contains no Windows/PC monitoring, remote desktop, companion agent, WebSocket or PWA/service-worker functionality.
+- The app deliberately contains no Windows/PC monitoring, remote desktop, companion agent, WebSocket layer, or PWA/service-worker functionality beyond push notifications.

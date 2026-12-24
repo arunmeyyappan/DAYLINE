@@ -7,9 +7,9 @@ import { useNow } from '../hooks/useNow';
 import { useDeleteNote } from '../hooks/queries';
 import { DEFAULT_WIDGETS, WIDGET_META } from '../lib/constants';
 import { toDateKey, formatFullDate } from '../lib/dates';
-import { firstName } from '../lib/utils';
+import { firstName, cn } from '../lib/utils';
 import { getErrorMessage } from '../lib/api';
-import type { CalendarEvent, Note, WidgetId } from '../types';
+import type { CalendarEvent, DashboardWidgetPreference, Note, WidgetId, WidgetSize } from '../types';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { TaskDialog } from '../components/tasks/TaskDialog';
@@ -17,6 +17,8 @@ import { EventDialog } from '../components/calendar/EventDialog';
 import { NoteDialog } from '../components/notes/NoteDialog';
 import { CustomizeDashboardDialog } from '../components/dashboard/CustomizeDashboardDialog';
 import {
+  GoalsWidget,
+  MiniCalendarWidget,
   NotesWidget,
   ProductivityWidget,
   ProgressWidget,
@@ -53,18 +55,28 @@ export default function OverviewPage() {
   const [noteToDelete, setNoteToDelete] = useState<Note | null>(null);
   const deleteNote = useDeleteNote();
 
-  const visibleWidgets = useMemo<WidgetId[]>(() => {
+  const visibleWidgets = useMemo<DashboardWidgetPreference[]>(() => {
     const saved = settings?.dashboardWidgets;
     const source = saved && saved.length > 0 ? [...saved].sort((a, b) => a.order - b.order) : DEFAULT_WIDGETS;
     const seen = new Set<WidgetId>();
-    const result: WidgetId[] = [];
+    const result: DashboardWidgetPreference[] = [];
     for (const widget of source) {
       if (!(widget.id in WIDGET_META) || seen.has(widget.id)) continue;
       seen.add(widget.id);
-      if (widget.visible) result.push(widget.id);
+      if (widget.visible) result.push(widget);
     }
     return result;
   }, [settings?.dashboardWidgets]);
+
+  const getWidgetColSpan = (size: WidgetSize): string => {
+    switch (size) {
+      case 'large': return 'sm:col-span-12 lg:col-span-8';
+      case 'full': return 'sm:col-span-12';
+      case 'small':
+      case 'medium':
+      default: return 'sm:col-span-6 lg:col-span-4';
+    }
+  };
 
   const openAddTask = () => setTaskOpen(true);
   const openAddEvent = () => setEventDialog({ open: true, event: null, defaults: { date: today } });
@@ -84,40 +96,53 @@ export default function OverviewPage() {
     }
   };
 
-  const renderWidget = (id: WidgetId) => {
-    switch (id) {
-      case 'progress':
-        return <ProgressWidget today={today} onAddTask={openAddTask} />;
-      case 'schedule':
-        return <ScheduleWidget today={today} onAddEvent={openAddEvent} onEditEvent={openEditEvent} />;
-      case 'timer':
-        return <TimerWidget />;
-      case 'productivity':
-        return <ProductivityWidget today={today} />;
-      case 'upcoming':
-        return <UpcomingWidget today={today} onAddEvent={openAddEvent} onEditEvent={openEditEvent} />;
-      case 'quickActions':
-        return (
-          <QuickActionsWidget
-            onAddTask={openAddTask}
-            onAddEvent={openAddEvent}
-            onAddNote={openAddNote}
-            onCustomize={() => setCustomizeOpen(true)}
-          />
-        );
-      case 'summary':
-        return <SummaryWidget today={today} />;
-      case 'notes':
-        return (
-          <NotesWidget
-            onAddNote={openAddNote}
-            onEditNote={openEditNote}
-            onRequestDelete={setNoteToDelete}
-          />
-        );
-      default:
-        return null;
-    }
+  const renderWidget = (widget: DashboardWidgetPreference) => {
+    const { id, size } = widget;
+    const colSpan = getWidgetColSpan(size ?? 'medium');
+    const content = (() => {
+      switch (id) {
+        case 'progress':
+          return <ProgressWidget today={today} onAddTask={openAddTask} />;
+        case 'schedule':
+          return <ScheduleWidget today={today} onAddEvent={openAddEvent} onEditEvent={openEditEvent} />;
+        case 'timer':
+          return <TimerWidget />;
+        case 'productivity':
+          return <ProductivityWidget today={today} />;
+        case 'upcoming':
+          return <UpcomingWidget today={today} onAddEvent={openAddEvent} onEditEvent={openEditEvent} />;
+        case 'quickActions':
+          return (
+            <QuickActionsWidget
+              onAddTask={openAddTask}
+              onAddEvent={openAddEvent}
+              onAddNote={openAddNote}
+              onCustomize={() => setCustomizeOpen(true)}
+            />
+          );
+        case 'summary':
+          return <SummaryWidget today={today} />;
+        case 'notes':
+          return (
+            <NotesWidget
+              onAddNote={openAddNote}
+              onEditNote={openEditNote}
+              onRequestDelete={setNoteToDelete}
+            />
+          );
+        case 'miniCalendar':
+          return <MiniCalendarWidget today={today} />;
+        case 'goals':
+          return <GoalsWidget today={today} />;
+        default:
+          return null;
+      }
+    })();
+    return content ? (
+      <div key={id} className={cn('min-w-0 [&>*]:h-full', colSpan)}>
+        {content}
+      </div>
+    ) : null;
   };
 
   return (
@@ -169,15 +194,8 @@ export default function OverviewPage() {
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {visibleWidgets.map((id) => (
-            <div
-              key={id}
-              className={id === 'summary' ? 'min-w-0 sm:col-span-2 xl:col-span-3' : 'min-w-0'}
-            >
-              {renderWidget(id)}
-            </div>
-          ))}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+          {visibleWidgets.map(renderWidget)}
         </div>
       )}
 

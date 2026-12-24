@@ -1,4 +1,11 @@
-export type AmbienceKind = 'off' | 'rain' | 'brown' | 'deep';
+export type AmbienceKind =
+  | 'off'
+  | 'rain'
+  | 'brown'
+  | 'deep'
+  | 'ocean'
+  | 'fire'
+  | 'night';
 
 export const AMBIENCE_OPTIONS: Array<{
   value: AmbienceKind;
@@ -7,8 +14,11 @@ export const AMBIENCE_OPTIONS: Array<{
 }> = [
   { value: 'off', label: 'Off', hint: 'Silence' },
   { value: 'rain', label: 'Rain', hint: 'Soft rainfall' },
+  { value: 'ocean', label: 'Ocean', hint: 'Slow rolling waves' },
+  { value: 'fire', label: 'Fireplace', hint: 'Warm crackling glow' },
   { value: 'brown', label: 'Brown noise', hint: 'Warm low rumble' },
   { value: 'deep', label: 'Deep focus', hint: 'Low, steady pad' },
+  { value: 'night', label: 'Night', hint: 'Quiet evening air' },
 ];
 
 /**
@@ -152,6 +162,98 @@ class AmbienceEngine {
       source.start();
       lfo.start();
       this.nodes.push(source, highpass, lowpass, gain, lfo, lfoGain);
+      return;
+    }
+
+    if (kind === 'ocean') {
+      const source = context.createBufferSource();
+      source.buffer = this.createNoiseBuffer(context, true);
+      source.loop = true;
+      const lowpass = context.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 820;
+      const gain = context.createGain();
+      gain.gain.value = 0.42;
+      // Slow, deep swell — roughly one wave every 14 seconds.
+      const lfo = context.createOscillator();
+      lfo.frequency.value = 0.07;
+      const lfoGain = context.createGain();
+      lfoGain.gain.value = 0.2;
+      lfo.connect(lfoGain).connect(gain.gain);
+      source.connect(lowpass).connect(gain).connect(this.master);
+      source.start();
+      lfo.start();
+      this.nodes.push(source, lowpass, gain, lfo, lfoGain);
+      return;
+    }
+
+    if (kind === 'fire') {
+      const source = context.createBufferSource();
+      source.buffer = this.createNoiseBuffer(context, true);
+      source.loop = true;
+      const lowpass = context.createBiquadFilter();
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 900;
+      const gain = context.createGain();
+      gain.gain.value = 0.45;
+      const flicker = context.createOscillator();
+      flicker.type = 'triangle';
+      flicker.frequency.value = 1.7;
+      const flickerGain = context.createGain();
+      flickerGain.gain.value = 0.09;
+      flicker.connect(flickerGain).connect(gain.gain);
+      source.connect(lowpass).connect(gain).connect(this.master);
+      source.start();
+      flicker.start();
+      this.nodes.push(source, lowpass, gain, flicker, flickerGain);
+
+      // A faint high hiss for the crackle layer.
+      const crackle = context.createBufferSource();
+      crackle.buffer = this.createNoiseBuffer(context, false);
+      crackle.loop = true;
+      const highpass = context.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 2400;
+      const crackleGain = context.createGain();
+      crackleGain.gain.value = 0.035;
+      crackle.connect(highpass).connect(crackleGain).connect(this.master);
+      crackle.start();
+      this.nodes.push(crackle, highpass, crackleGain);
+      return;
+    }
+
+    if (kind === 'night') {
+      const gain = context.createGain();
+      gain.gain.value = 0.11;
+      gain.connect(this.master);
+      for (const frequency of [329.63, 493.88]) {
+        const osc = context.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = frequency;
+        const oscGain = context.createGain();
+        oscGain.gain.value = frequency > 400 ? 0.18 : 0.35;
+        osc.connect(oscGain).connect(gain);
+        osc.start();
+        this.nodes.push(osc, oscGain);
+      }
+      const air = context.createBufferSource();
+      air.buffer = this.createNoiseBuffer(context, false);
+      air.loop = true;
+      const bandpass = context.createBiquadFilter();
+      bandpass.type = 'bandpass';
+      bandpass.frequency.value = 3200;
+      bandpass.Q.value = 0.7;
+      const airGain = context.createGain();
+      airGain.gain.value = 0.035;
+      const tremolo = context.createOscillator();
+      tremolo.frequency.value = 5.5;
+      const tremoloGain = context.createGain();
+      tremoloGain.gain.value = 0.02;
+      tremolo.connect(tremoloGain).connect(airGain.gain);
+      air.connect(bandpass).connect(airGain).connect(this.master);
+      air.start();
+      tremolo.start();
+      this.nodes.push(air, bandpass, airGain, tremolo, tremoloGain, gain);
       return;
     }
 

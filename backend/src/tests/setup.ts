@@ -19,3 +19,10 @@ process.env.GOOGLE_CLIENT_SECRET = 'test-google-client-secret';
 process.env.GOOGLE_REDIRECT_URI =
   'http://localhost:4000/api/auth/google/callback';
 process.env.SERVE_STATIC = 'false';
+
+// Keep SMTP unconfigured in tests so OTP codes are logged to the console
+// instead of attempting real (and possibly failing) SMTP delivery.
+process.env.SMTP_HOST = '';
+process.env.SMTP_USER = '';
+process.env.SMTP_PASS = '';
+process.env.SMTP_FROM = '';

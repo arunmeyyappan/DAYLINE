@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import {
   app,
@@ -30,6 +30,18 @@ describe('health and authentication guards', () => {
     });
   });
 
+  it('exposes public OTP configuration for the UI', async () => {
+    const response = await request(app).get('/api/auth/config');
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.otp).toMatchObject({
+      length: expect.any(Number),
+      expiresInMinutes: expect.any(Number),
+      resendCooldownSeconds: expect.any(Number),
+    });
+    expect(response.body.data.otp.length).toBeGreaterThanOrEqual(4);
+  });
+
   it('rejects protected routes without a session cookie', async () => {
     for (const path of ['/api/tasks', '/api/events?from=2026-01-01&to=2026-01-02', '/api/auth/me', '/api/settings']) {
       const response = await request(app).get(path);
@@ -57,59 +69,98 @@ describe('registration', () => {
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
     const paths = response.body.error.details.map((entry: { path: string }) => entry.path);
     expect(paths).toEqual(expect.arrayContaining(['name', 'email', 'password']));
-    expect(response.headers['set-cookie']).toBeUndefined();
+    expect(String(response.headers['set-cookie'] ?? '')).not.toMatch(/dayline_token=/);
   });
 
-  it('creates an account with default settings, a welcome notification and an httpOnly cookie', async () => {
+  it('starts OTP registration (no session yet) and creates the account after verification', async () => {
     const agent = request.agent(app);
-    const response = await agent.post('/api/auth/register').send({
-      name: 'Ada Lovelace',
-      email: 'ADA@Example.com',
-      password: 'Password123!',
-      timezone: 'Europe/London',
-    });
+    const email = 'ADA@Example.com';
 
-    expect(response.status).toBe(201);
-    expect(response.body.success).toBe(true);
-    const { user, settings } = response.body.data;
-    expect(user).toMatchObject({
-      name: 'Ada Lovelace',
-      email: 'ada@example.com',
-      timezone: 'Europe/London',
-    });
-    expect(user.id).toEqual(expect.any(String));
-    expect(user.passwordHash).toBeUndefined();
-    expect(user.password).toBeUndefined();
-    expect(settings).toMatchObject({
-      theme: 'light',
-      weekStartsOn: 1,
-      timeFormat: '24h',
-      dailyFocusGoalMinutes: 120,
-      focus: {
-        focusMinutes: 25,
-        shortBreakMinutes: 5,
-        longBreakMinutes: 15,
-        longBreakInterval: 4,
-      },
-      notifications: {
-        taskReminders: true,
-        eventReminders: true,
-        focusReminders: true,
-        browserNotifications: false,
-      },
-    });
-    expect(settings.dashboardWidgets).toHaveLength(8);
+    // SMTP is off in tests, so the OTP code is logged to the console; capture it.
+    let otpCode: string | null = null;
+    const originalLog = console.log.bind(console);
+    const logSpy = vi
+      .spyOn(console, 'log')
+      .mockImplementation((...args: unknown[]) => {
+        const message = args.join(' ');
+        const match = /code for [^:]+: (\d+)/.exec(message);
+        if (match) otpCode = match[1];
+        // eslint-disable-next-line no-console
+        originalLog(...args);
+      });
 
-    const cookie = String(response.headers['set-cookie']);
-    expect(cookie).toMatch(/dayline_token=/);
-    expect(cookie).toMatch(/HttpOnly/i);
-    expect(cookie).toMatch(/SameSite=Lax/i);
-    expect(cookie).not.toMatch(/dayline_token=;/);
+    try {
+      // Step 1: registration starts OTP verification — no user, no cookie yet.
+      const registerResponse = await agent.post('/api/auth/register').send({
+        name: 'Ada Lovelace',
+        email,
+        password: 'Password123!',
+        timezone: 'Europe/London',
+      });
 
-    const notifications = await agent.get('/api/notifications');
-    expect(notifications.status).toBe(200);
-    expect(notifications.body.data.unreadCount).toBe(1);
-    expect(notifications.body.data.items[0].type).toBe('system');
+      expect(registerResponse.status).toBe(201);
+      expect(registerResponse.body.success).toBe(true);
+      expect(registerResponse.body.data).toMatchObject({
+        email: 'ada@example.com',
+        otpSent: true,
+        emailVerified: false,
+      });
+      expect(registerResponse.body.data.user).toBeUndefined();
+      expect(String(registerResponse.headers['set-cookie'] ?? '')).not.toMatch(/dayline_token=/);
+
+      // Step 2: the OTP was logged during the registration request above.
+      expect(otpCode).not.toBeNull();
+
+      // Step 3: verifying the OTP creates the account, settings and the cookie.
+      const verifyResponse = await agent.post('/api/auth/verify-otp').send({
+        email,
+        code: otpCode!,
+        purpose: 'register',
+      });
+
+      expect(verifyResponse.status).toBe(200);
+      expect(verifyResponse.body.success).toBe(true);
+      const { user, settings } = verifyResponse.body.data;
+      expect(user).toMatchObject({
+        name: 'Ada Lovelace',
+        email: 'ada@example.com',
+        timezone: 'Europe/London',
+      });
+      expect(user.id).toEqual(expect.any(String));
+      expect(user.passwordHash).toBeUndefined();
+      expect(settings).toMatchObject({
+        theme: 'light',
+        weekStartsOn: 1,
+        timeFormat: '24h',
+        dailyFocusGoalMinutes: 120,
+        focus: {
+          focusMinutes: 25,
+          shortBreakMinutes: 5,
+          longBreakMinutes: 15,
+          longBreakInterval: 4,
+        },
+        notifications: {
+          taskReminders: true,
+          eventReminders: true,
+          focusReminders: true,
+          browserNotifications: false,
+        },
+      });
+      expect(settings.dashboardWidgets).toHaveLength(10);
+
+      const cookie = String(verifyResponse.headers['set-cookie']);
+      expect(cookie).toMatch(/dayline_token=/);
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/SameSite=Lax/i);
+      expect(cookie).not.toMatch(/dayline_token=;/);
+
+      const notifications = await agent.get('/api/notifications');
+      expect(notifications.status).toBe(200);
+      expect(notifications.body.data.unreadCount).toBe(1);
+      expect(notifications.body.data.items[0].type).toBe('system');
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 
   it('rejects duplicate emails regardless of case', async () => {

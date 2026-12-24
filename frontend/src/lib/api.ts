@@ -50,18 +50,33 @@ export function getErrorMessage(error: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  for (const part of document.cookie.split(';')) {
+    const [rawKey, ...rest] = part.trim().split('=');
+    if (rawKey === name) return decodeURIComponent(rest.join('='));
+  }
+  return null;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  // FormData sets its own Content-Type with the multipart boundary.
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+  // Double-submit CSRF token for cookie-authenticated state-changing requests.
+  if (!SAFE_METHODS.has(method.toUpperCase())) {
+    const csrfToken = readCookie('dayline_csrf');
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  }
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
       method,
       credentials: 'include',
-      headers: {
-        Accept: 'application/json',
-        // FormData sets its own Content-Type with the multipart boundary.
-        ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}),
-      },
+      headers,
       body:
         body === undefined
           ? undefined
@@ -112,6 +127,7 @@ function withQuery(path: string, params?: Record<string, unknown>): string {
 }
 
 export const googleAuthUrl = `${API_BASE}/auth/google`;
+export const googleLinkUrl = `${API_BASE}/auth/google/link`;
 
 const GOOGLE_AUTH_ERRORS: Record<string, string> = {
   google_cancelled: 'Google sign-in was cancelled. You can try again anytime.',
@@ -120,6 +136,10 @@ const GOOGLE_AUTH_ERRORS: Record<string, string> = {
   google_email_unverified:
     'Google has not verified that email address. Try another Google account.',
   google_conflict: 'That email is already linked to a different Google account.',
+  google_already_linked:
+    'Your account is already linked to a different Google account. Unlink it first.',
+  google_email_mismatch:
+    'Use the Google account whose email matches your DAYLINE email address.',
   google_failed: 'Google sign-in could not be completed. Please try again.',
 };
 
@@ -138,3 +158,127 @@ export const api = {
   upload: <T>(path: string, formData: FormData) =>
     request<T>('POST', path, formData),
 };
+
+/** Downloads the user's calendar as an ICS document (plain text, not JSON). */
+export async function downloadEventsIcs(): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/events/export.ics`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'text/calendar' },
+    });
+  } catch {
+    throw new ApiError(
+      'Unable to reach DAYLINE. Check your connection and try again.',
+      0,
+      'NETWORK_ERROR',
+    );
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      `Calendar export failed (${response.status}). Please try again.`,
+      response.status,
+    );
+  }
+  return response.text();
+}
+
+function triggerDownload(blob: Blob, filename: string): void {
+  if (typeof document === 'undefined') return;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function downloadFromApi(
+  path: string,
+  fallbackFilename: string,
+  accept: string,
+): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: accept },
+    });
+  } catch {
+    throw new ApiError(
+      'Unable to reach DAYLINE. Check your connection and try again.',
+      0,
+      'NETWORK_ERROR',
+    );
+  }
+  if (!response.ok) {
+    let message = `Download failed (${response.status}). Please try again.`;
+    try {
+      const payload = (await response.json()) as ApiEnvelope<unknown>;
+      if (payload?.error?.message) message = payload.error.message;
+    } catch {
+      // Ignore non-JSON error bodies.
+    }
+    throw new ApiError(message, response.status);
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  triggerDownload(blob, match?.[1] ?? fallbackFilename);
+  return blob;
+}
+
+/** Downloads the analytics report for a range as CSV or PDF. */
+export function downloadAnalyticsExport(
+  from: string,
+  to: string,
+  format: 'csv' | 'pdf',
+): Promise<Blob> {
+  return downloadFromApi(
+    `/analytics/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&format=${format}`,
+    `dayline-analytics-${from}-to-${to}.${format}`,
+    format === 'pdf' ? 'application/pdf' : 'text/csv',
+  );
+}
+
+/** Downloads a complete JSON backup of the signed-in user's data. */
+export function downloadFullDataExport(): Promise<Blob> {
+  return downloadFromApi(
+    '/export/full',
+    'dayline-data-export.json',
+    'application/json',
+  );
+}
+
+/** Gets the VAPID public key for Web Push. */
+export async function getVapidPublicKey(): Promise<string> {
+  const data = await api.get<{ publicKey: string }>('/push/vapid');
+  return data.publicKey;
+}
+
+/** Subscribes the current user to push notifications. */
+export async function subscribePush(subscription: {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}): Promise<{ success: boolean }> {
+  return api.post('/push/subscribe', { subscription });
+}
+
+/** Unsubscribes the current user from push notifications. */
+export async function unsubscribePush(endpoint: string): Promise<{ success: boolean }> {
+  return api.delete(`/push/subscribe/${encodeURIComponent(endpoint)}`);
+}
+
+/** Lists the current user's push subscriptions. */
+export async function listPushSubscriptions(): Promise<{ subscriptions: Array<{ endpoint: string }> }> {
+  return api.get('/push/subscriptions');
+}
+
+/** Sends a test push notification to the current user. */
+export async function testPush(payload: { title?: string; body?: string }): Promise<{ sent: number; failed: number }> {
+  return api.post('/push/test', payload);
+}

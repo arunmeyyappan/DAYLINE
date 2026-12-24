@@ -53,7 +53,11 @@ const envSchema = z.object({
   OTP_LENGTH: z.coerce.number().int().min(4).max(10).default(6),
   OTP_EXPIRES_IN_MINUTES: z.coerce.number().int().positive().default(10),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+  OTP_MAX_PER_HOUR: z.coerce.number().int().positive().default(10),
   OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().nonnegative().default(60),
+
+  // VAPID email for Web Push (used in VAPID subject for push notifications).
+  VAPID_EMAIL: optionalTrimmed,
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -130,6 +134,8 @@ export const env = {
     length: parsed.data.OTP_LENGTH,
     expiresInMinutes: parsed.data.OTP_EXPIRES_IN_MINUTES,
     maxAttempts: parsed.data.OTP_MAX_ATTEMPTS,
+    maxPerHour: parsed.data.OTP_MAX_PER_HOUR,
     resendCooldownSeconds: parsed.data.OTP_RESEND_COOLDOWN_SECONDS,
   },
+  vapidEmail: parsed.data.VAPID_EMAIL ?? 'admin@dayline.app',
 };

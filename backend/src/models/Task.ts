@@ -3,9 +3,11 @@ import {
   RECURRENCES,
   TASK_CATEGORIES,
   TASK_PRIORITIES,
+  TASK_STAGES,
   type Recurrence,
   type TaskCategory,
   type TaskPriority,
+  type TaskStage,
 } from '../constants';
 import { baseSchemaOptions } from './schemaOptions';
 
@@ -27,6 +29,10 @@ export interface ITask extends Document {
   category: TaskCategory;
   priorityRank: number;
   tags: string[];
+  estimateMinutes?: number | null;
+  order: number;
+  stage: TaskStage;
+  dependsOn: Types.ObjectId[];
   reminderAt?: Date | null;
   recurrence: Recurrence;
   status: 'pending' | 'completed';
@@ -74,6 +80,13 @@ const taskSchema = new Schema<ITask>(
     priorityRank: { type: Number, default: 1, min: 0, max: 3 },
     category: { type: String, enum: TASK_CATEGORIES, default: 'personal' },
     tags: { type: [String], default: [] },
+    estimateMinutes: { type: Number, default: null, min: 1, max: 1440 },
+    order: { type: Number, default: 0 },
+    stage: { type: String, enum: TASK_STAGES, default: 'todo' },
+    dependsOn: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Task' }],
+      default: [],
+    },
     reminderAt: { type: Date, default: null },
     recurrence: { type: String, enum: RECURRENCES, default: 'none' },
     status: { type: String, enum: ['pending', 'completed'], default: 'pending' },
@@ -101,6 +114,9 @@ const taskSchema = new Schema<ITask>(
             completed: Boolean(subtask.completed),
           }));
         }
+        if (Array.isArray(ret.dependsOn)) {
+          ret.dependsOn = (ret.dependsOn as unknown[]).map((id) => String(id));
+        }
         return ret;
       },
     },
@@ -111,5 +127,6 @@ taskSchema.index({ userId: 1, status: 1, dueDate: 1 });
 taskSchema.index({ userId: 1, dueDate: 1 });
 taskSchema.index({ userId: 1, completedOn: 1 });
 taskSchema.index({ userId: 1, updatedAt: -1 });
+taskSchema.index({ userId: 1, stage: 1, order: 1 });
 
 export const Task = model<ITask>('Task', taskSchema);

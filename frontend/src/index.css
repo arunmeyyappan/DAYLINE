@@ -151,6 +151,96 @@ html[data-theme='midnight'] {
 }
 
 /* ---------------------------------------------------------------------------
+   Accent palettes — applied via <html data-accent="...">.
+   Placed after theme blocks so an explicit accent colour overrides the
+   accent tokens of every theme while keeping its surfaces intact.
+   --------------------------------------------------------------------------- */
+html[data-accent='violet'] {
+  --accent: 168 85 247;
+  --accent-2: 192 132 252;
+}
+html[data-accent='emerald'] {
+  --accent: 16 185 129;
+  --accent-2: 52 211 153;
+}
+html[data-accent='rose'] {
+  --accent: 244 63 94;
+  --accent-2: 251 113 133;
+}
+html[data-accent='amber'] {
+  --accent: 217 119 6;
+  --accent-2: 245 158 11;
+}
+html[data-accent='sky'] {
+  --accent: 14 165 233;
+  --accent-2: 56 189 248;
+}
+html[data-accent='teal'] {
+  --accent: 20 184 166;
+  --accent-2: 45 212 191;
+}
+
+/* Dark surfaces benefit from slightly lighter accent shades for legibility. */
+html.dark[data-accent='violet'] {
+  --accent: 183 122 250;
+  --accent-2: 205 160 253;
+}
+html.dark[data-accent='emerald'] {
+  --accent: 52 211 153;
+  --accent-2: 110 231 183;
+}
+html.dark[data-accent='rose'] {
+  --accent: 251 113 133;
+  --accent-2: 253 164 175;
+}
+html.dark[data-accent='amber'] {
+  --accent: 251 191 36;
+  --accent-2: 252 211 77;
+}
+html.dark[data-accent='sky'] {
+  --accent: 56 189 248;
+  --accent-2: 125 211 252;
+}
+html.dark[data-accent='teal'] {
+  --accent: 45 212 191;
+  --accent-2: 94 234 212;
+}
+
+/* ---------------------------------------------------------------------------
+   Accessibility preferences — applied via <html data-*>
+   --------------------------------------------------------------------------- */
+html[data-font-scale='sm'] {
+  font-size: 93.75%;
+}
+html[data-font-scale='lg'] {
+  font-size: 112.5%;
+}
+
+html[data-reduced-motion='true'] *,
+html[data-reduced-motion='true'] *::before,
+html[data-reduced-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-high-contrast='true'] {
+  --line: #b8b8c8;
+  --line-strong: #8f8fa4;
+  --muted: 82 82 96;
+}
+html.dark[data-high-contrast='true'] {
+  --line: rgba(255, 255, 255, 0.24);
+  --line-strong: rgba(255, 255, 255, 0.4);
+  --muted: 196 198 214;
+}
+html[data-high-contrast='true'] :focus-visible {
+  outline-width: 3px;
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------------
    Base
    --------------------------------------------------------------------------- */
 @layer base {

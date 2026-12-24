@@ -28,7 +28,6 @@ const focusSessionSchema = new Schema<IFocusSession>(
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-      index: true,
     },
     taskId: { type: Schema.Types.ObjectId, ref: 'Task', default: null },
     type: { type: String, enum: FOCUS_TYPES, required: true },
@@ -47,12 +46,31 @@ const focusSessionSchema = new Schema<IFocusSession>(
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
     note: { type: String, default: '', maxlength: 1000 },
   },
-  baseSchemaOptions,
+  {
+    ...baseSchemaOptions,
+    // Indexes are created explicitly by the server boot sequence after any
+    // duplicate active sessions have been cleaned up, so a unique partial
+    // index can be added safely even on databases that already contain data.
+    autoIndex: false,
+  },
 );
 
 focusSessionSchema.index({ userId: 1, startedAt: -1 });
 focusSessionSchema.index({ userId: 1, date: 1, status: 1 });
 focusSessionSchema.index({ userId: 1, status: 1 });
+
+/**
+ * Database-level backstop: at most one active (running or paused) focus
+ * session per user. The service layer rejects duplicate starts with 409, and
+ * this unique partial index prevents any race from creating a second one.
+ */
+focusSessionSchema.index(
+  { userId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ['running', 'paused'] } },
+  },
+);
 
 export const FocusSession = model<IFocusSession>(
   'FocusSession',

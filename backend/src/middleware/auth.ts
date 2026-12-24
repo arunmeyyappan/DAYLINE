@@ -1,12 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
-import { env } from '../config/env';
 import { User } from '../models';
 import { AppError } from '../utils/AppError';
-import { verifyToken, type AuthUser } from '../utils/auth';
+import { extractToken, verifyToken, type AuthUser } from '../utils/auth';
+import { isSessionActive, touchSession } from '../services/sessionService';
 
 /**
  * Resolves the authenticated user from the httpOnly cookie (or a Bearer token
- * for API clients) and verifies that the account still exists.
+ * for API clients) and verifies that the account and session still exist.
  */
 export async function requireAuth(
   req: Request,
@@ -14,10 +14,7 @@ export async function requireAuth(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const bearer = req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.slice(7)
-      : undefined;
-    const token = req.cookies?.[env.COOKIE_NAME] ?? bearer;
+    const { token } = extractToken(req);
 
     if (!token) {
       throw AppError.unauthorized();
@@ -30,9 +27,20 @@ export async function requireAuth(
       throw AppError.unauthorized('Your session has expired. Please sign in again.');
     }
 
-    const user = await User.findById(payload.sub).select('name email timezone');
+    const user = await User.findById(payload.sub).select('name email timezone emailVerified');
     if (!user) {
       throw AppError.unauthorized('This account no longer exists.');
+    }
+
+    // Tokens issued after session management have a jti bound to an AuthSession.
+    // Legacy tokens without a jti remain valid until they expire.
+    if (payload.jti) {
+      const session = await isSessionActive(payload.jti, user.id);
+      if (!session) {
+        throw AppError.unauthorized('Your session has ended. Please sign in again.');
+      }
+      void touchSession(session).catch(() => undefined);
+      req.authTokenId = payload.jti;
     }
 
     const authUser: AuthUser = {

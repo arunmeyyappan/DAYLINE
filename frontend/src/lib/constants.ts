@@ -1,10 +1,13 @@
 import type {
+  AccentColor,
   DashboardWidgetPreference,
   FocusType,
+  FontScale,
   TaskCategory,
   TaskPriority,
   TimeFormat,
   WidgetId,
+  WidgetSize,
 } from '../types';
 
 export const CATEGORY_META: Record<
@@ -45,6 +48,41 @@ export const RECURRENCE_OPTIONS = [
   { value: 'weekdays', label: 'Every weekday' },
   { value: 'weekly', label: 'Every week' },
   { value: 'monthly', label: 'Every month' },
+] as const;
+
+export const FOCUS_PRESETS = [
+  {
+    id: 'classic',
+    label: 'Classic',
+    focusMinutes: 25,
+    shortBreakMinutes: 5,
+    longBreakMinutes: 15,
+    longBreakInterval: 4,
+  },
+  {
+    id: 'deep',
+    label: 'Deep work',
+    focusMinutes: 50,
+    shortBreakMinutes: 10,
+    longBreakMinutes: 20,
+    longBreakInterval: 3,
+  },
+  {
+    id: 'sprint',
+    label: 'Sprint',
+    focusMinutes: 15,
+    shortBreakMinutes: 3,
+    longBreakMinutes: 10,
+    longBreakInterval: 4,
+  },
+  {
+    id: 'ultradian',
+    label: 'Ultradian',
+    focusMinutes: 90,
+    shortBreakMinutes: 20,
+    longBreakMinutes: 30,
+    longBreakInterval: 2,
+  },
 ] as const;
 
 export const FOCUS_MODE_META: Record<
@@ -104,11 +142,56 @@ export const WIDGET_META: Record<
     label: 'Notes',
     description: 'Quick notes and pinned thoughts.',
   },
+  miniCalendar: {
+    label: 'Mini Calendar',
+    description: 'A compact month view with your busy days highlighted.',
+  },
+  goals: {
+    label: 'Goal Progress',
+    description: 'Daily focus goal, streak and this week at a glance.',
+  },
+};
+
+export const DEFAULT_WIDGET_SIZES: Partial<Record<WidgetId, WidgetSize>> = {
+  summary: 'full',
+  miniCalendar: 'medium',
 };
 
 export const DEFAULT_WIDGETS: DashboardWidgetPreference[] = (
   Object.keys(WIDGET_META) as WidgetId[]
-).map((id, index) => ({ id, visible: true, order: index }));
+).map((id, index) => ({
+  id,
+  visible: true,
+  order: index,
+  size: DEFAULT_WIDGET_SIZES[id] ?? 'medium',
+}));
+
+export const WIDGET_SIZE_OPTIONS: Array<{ value: WidgetSize; label: string }> = [
+  { value: 'small', label: 'Small' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'large', label: 'Large' },
+  { value: 'full', label: 'Full width' },
+];
+
+export const ACCENT_COLOR_OPTIONS: Array<{
+  id: AccentColor;
+  label: string;
+  swatch: string;
+}> = [
+  { id: 'indigo', label: 'Indigo', swatch: '#8B78F6' },
+  { id: 'violet', label: 'Violet', swatch: '#A855F7' },
+  { id: 'emerald', label: 'Emerald', swatch: '#10B981' },
+  { id: 'rose', label: 'Rose', swatch: '#F43F5E' },
+  { id: 'amber', label: 'Amber', swatch: '#F59E0B' },
+  { id: 'sky', label: 'Sky', swatch: '#0EA5E9' },
+  { id: 'teal', label: 'Teal', swatch: '#14B8A6' },
+];
+
+export const FONT_SCALE_OPTIONS: Array<{ value: FontScale; label: string }> = [
+  { value: 'sm', label: 'Compact' },
+  { value: 'md', label: 'Default' },
+  { value: 'lg', label: 'Large' },
+];
 
 export const REMINDER_OPTIONS = [
   { value: '', label: 'No reminder' },

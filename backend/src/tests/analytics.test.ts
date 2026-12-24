@@ -531,6 +531,59 @@ describe('analytics overview from stored data', () => {
     expect(badGranularity.status).toBe(422);
   });
 
+  it('starts weekly buckets on Sunday when weekStartsOn is 0', async () => {
+    await user.agent.patch('/api/settings').send({ weekStartsOn: 0 }).expect(200);
+
+    const from = d(-13);
+    const to = d(0);
+    const daily = (
+      await user.agent.get(`/api/analytics/series?from=${from}&to=${to}`)
+    ).body.data.series;
+
+    function sundayOf(dateString: string): string {
+      const date = new Date(`${dateString}T00:00:00.000Z`);
+      date.setUTCDate(date.getUTCDate() - date.getUTCDay());
+      return date.toISOString().slice(0, 10);
+    }
+
+    const expected = new Map<string, { tasksCompleted: number; focusMinutes: number }>();
+    for (const day of daily) {
+      const key = sundayOf(day.date);
+      const entry = expected.get(key) ?? { tasksCompleted: 0, focusMinutes: 0 };
+      entry.tasksCompleted += day.tasksCompleted;
+      entry.focusMinutes += day.focusMinutes;
+      expected.set(key, entry);
+    }
+    const expectedDates = Array.from(expected.keys()).sort();
+    const expectedTotals = expectedDates.map((date) => ({
+      date,
+      tasksCompleted: expected.get(date)!.tasksCompleted,
+      focusMinutes: expected.get(date)!.focusMinutes,
+    }));
+
+    const weekly = await user.agent.get(
+      `/api/analytics/series?from=${from}&to=${to}&granularity=week`,
+    );
+    expect(weekly.status).toBe(200);
+    const series = weekly.body.data.series as Array<{
+      date: string;
+      tasksCompleted: number;
+      focusMinutes: number;
+    }>;
+    expect(series.map((entry) => entry.date)).toEqual(expectedDates);
+    for (const entry of series) {
+      const day = new Date(`${entry.date}T00:00:00.000Z`).getUTCDay();
+      expect(day).toBe(0);
+    }
+    expect(
+      series.map((entry) => ({
+        date: entry.date,
+        tasksCompleted: entry.tasksCompleted,
+        focusMinutes: entry.focusMinutes,
+      })),
+    ).toEqual(expectedTotals);
+  });
+
   it('returns zeroed series and null insights when a user has no data', async () => {
     const from = d(-6);
     const to = d(0);

@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -7,19 +7,24 @@ import {
   LayoutDashboard,
   ListTodo,
   LogOut,
+  Repeat,
   Settings as SettingsIcon,
   Timer,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn, firstName, initials } from '../../lib/utils';
 import { useAuthStore } from '../../stores/authStore';
+import { useThemeStore } from '../../stores/themeStore';
 import { useUpdateSettings } from '../../hooks/queries';
 import { NotificationsBell } from './NotificationsBell';
 import { ReminderWatcher } from './ReminderWatcher';
 import { ThemeToggle } from './ThemeToggle';
 import { TimerEngine } from './TimerEngine';
 import { TutorialStepper } from '../TutorialStepper';
+import { CommandPalette } from './CommandPalette';
+import { initPushNotifications } from '../../lib/push';
 import { Logo, LogoLink } from './Logo';
 import { RouteFallback } from './ProtectedRoute';
 
@@ -68,9 +73,11 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/tasks', label: 'Tasks', icon: ListTodo },
+  { to: '/habits', label: 'Habits', icon: Repeat },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/focus', label: 'Focus', icon: Timer },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/review', label: 'Review', icon: Sparkles },
 ];
 
 function Sidebar() {
@@ -239,8 +246,28 @@ function MobileNav() {
 export function AppShell() {
   const user = useAuthStore((state) => state.user);
   const settings = useAuthStore((state) => state.settings);
+  const applySettings = useThemeStore((state) => state.applySettings);
   const updateSettings = useUpdateSettings();
   const location = useLocation();
+
+  // Apply accent color and accessibility preferences from settings
+  useEffect(() => {
+    if (settings) {
+      applySettings({
+        accentColor: settings.accentColor,
+        accessibility: settings.accessibility,
+      });
+    }
+  }, [settings, applySettings]);
+
+  // Initialize push notifications
+  const pushInitialized = useRef(false);
+  useEffect(() => {
+    if (user && !pushInitialized.current) {
+      pushInitialized.current = true;
+      initPushNotifications().catch(console.error);
+    }
+  }, [user]);
 
   // First-run product tour: shown until the user finishes or skips it.
   const showTutorial = Boolean(settings && !settings.onboardingCompleted);
@@ -293,6 +320,7 @@ export function AppShell() {
 
       <TimerEngine />
       <ReminderWatcher />
+      <CommandPalette />
     </div>
   );
 }

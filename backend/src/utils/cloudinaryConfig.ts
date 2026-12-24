@@ -1,21 +1,21 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { CloudinaryStorage, type Options } from 'multer-storage-cloudinary';
 import multer from 'multer';
+import { env } from '../config/env';
 
-const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-const apiKey = process.env.CLOUDINARY_API_KEY;
-const apiSecret = process.env.CLOUDINARY_API_SECRET;
+const { cloudName, apiKey, apiSecret } = env.cloudinary;
 
-if (!cloudName || !apiKey || !apiSecret) {
-  console.warn(
-    'Cloudinary is not fully configured. CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must all be set for avatar uploads to work.',
-  );
-} else {
+if (cloudName && apiKey && apiSecret) {
   cloudinary.config({
     cloud_name: cloudName,
     api_key: apiKey,
     api_secret: apiSecret,
   });
+} else {
+  // eslint-disable-next-line no-console
+  console.warn(
+    'Cloudinary is not fully configured. CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET must all be set for avatar uploads to work.',
+  );
 }
 
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -61,10 +61,11 @@ export const upload = multer({
 
 /** Best-effort removal of a Cloudinary asset (used when replacing/removing avatars). */
 export async function destroyCloudinaryAsset(publicId: string | undefined): Promise<void> {
-  if (!publicId || !cloudName || !apiKey || !apiSecret) return;
+  if (!publicId || !env.cloudinary.configured) return;
   try {
     await cloudinary.uploader.destroy(publicId);
   } catch (error) {
+    // eslint-disable-next-line no-console
     console.warn('[cloudinary] Failed to destroy asset:', error);
   }
 }

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import {
   create,
+  exportIcs,
+  importIcs,
   list,
   remove,
   update,
@@ -11,6 +13,7 @@ import {
   createEventSchema,
   eventIdParamsSchema,
   eventRangeQuerySchema,
+  importEventsSchema,
   updateEventSchema,
 } from '../validators/eventValidators';
 
@@ -18,7 +21,9 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', validate({ query: eventRangeQuerySchema }), list);
+router.get('/export.ics', exportIcs);
 router.post('/', validate({ body: createEventSchema }), create);
+router.post('/import', validate({ body: importEventsSchema }), importIcs);
 router.patch(
   '/:id',
   validate({ params: eventIdParamsSchema, body: updateEventSchema }),

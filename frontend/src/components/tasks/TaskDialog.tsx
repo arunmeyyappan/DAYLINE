@@ -8,6 +8,7 @@ import {
   ListPlus,
   Plus,
   Repeat,
+  Save,
   Tag,
   Trash2,
   X,
@@ -18,8 +19,21 @@ import { Field, Input, Select, Textarea } from '../ui/Form';
 import { CATEGORY_OPTIONS, PRIORITY_OPTIONS, RECURRENCE_OPTIONS } from '../../lib/constants';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../lib/dates';
 import { getErrorMessage, getFieldErrors } from '../../lib/api';
-import { useCreateTask, useProjects, useUpdateTask } from '../../hooks/queries';
-import type { Recurrence, Task, TaskCategory, TaskInputPayload, TaskPriority } from '../../types';
+import {
+  useCreateTask,
+  useCreateTemplate,
+  useProjects,
+  useTasks,
+  useUpdateTask,
+} from '../../hooks/queries';
+import type {
+  Recurrence,
+  Task,
+  TaskCategory,
+  TaskInputPayload,
+  TaskPriority,
+  TaskStage,
+} from '../../types';
 
 interface SubtaskDraft {
   key: string;
@@ -54,6 +68,9 @@ function buildInitialState(task: Task | null | undefined, defaults?: Partial<Tas
     tags: task?.tags?.join(', ') ?? defaults?.tags?.join(', ') ?? '',
     reminderAt: toDateTimeLocalValue(task?.reminderAt ?? defaults?.reminderAt ?? null),
     recurrence: task?.recurrence ?? defaults?.recurrence ?? 'none',
+    estimateMinutes: task?.estimateMinutes ? String(task.estimateMinutes) : '',
+    stage: task?.stage ?? 'todo',
+    dependsOn: task?.dependsOn ? [...task.dependsOn] : [],
     subtasks: (task?.subtasks ?? []).map((subtask) => ({
       key: subtask.id,
       id: subtask.id,
@@ -68,10 +85,16 @@ export function TaskDialog({ open, onClose, task, defaults, title }: TaskDialogP
   const { data: projects = [] } = useProjects();
   const createTask = useCreateTask();
   const updateTask = useUpdateTask();
+  const createTemplate = useCreateTemplate();
+  const { data: allTasksPage } = useTasks({ view: 'all', limit: 100 }, open);
+  const dependencyOptions = (allTasksPage?.items ?? []).filter(
+    (candidate) => candidate.id !== task?.id,
+  );
 
   const [form, setForm] = useState(() => buildInitialState(task, defaults));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [subtaskInput, setSubtaskInput] = useState('');
+  const [templateName, setTemplateName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -79,6 +102,7 @@ export function TaskDialog({ open, onClose, task, defaults, title }: TaskDialogP
     setForm(buildInitialState(task, defaults));
     setErrors({});
     setSubtaskInput('');
+    setTemplateName('');
     setFormError(null);
     // Only re-initialise when the dialog opens or targets another task.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,6 +159,12 @@ export function TaskDialog({ open, onClose, task, defaults, title }: TaskDialogP
     if (form.description.length > 4000) nextErrors.description = 'Description is too long.';
     if (parsedTags.length > 10) nextErrors.tags = 'Use at most 10 tags.';
     if (parsedTags.some((tag) => tag.length > 24)) nextErrors.tags = 'Each tag must be 24 characters or fewer.';
+    if (form.estimateMinutes) {
+      const minutes = Number(form.estimateMinutes);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+        nextErrors.estimateMinutes = 'Use between 1 and 1440 minutes.';
+      }
+    }
     setErrors(nextErrors);
     setFormError(null);
     if (Object.keys(nextErrors).length > 0) return;
@@ -150,6 +180,9 @@ export function TaskDialog({ open, onClose, task, defaults, title }: TaskDialogP
       tags: parsedTags,
       reminderAt: fromDateTimeLocalValue(form.reminderAt),
       recurrence: form.recurrence as Recurrence,
+      estimateMinutes: form.estimateMinutes ? Number(form.estimateMinutes) : null,
+      stage: form.stage as TaskStage,
+      dependsOn: form.dependsOn,
       subtasks: form.subtasks.map((subtask) => ({
         ...(subtask.id ? { id: subtask.id } : {}),
         title: subtask.title,
@@ -180,6 +213,45 @@ export function TaskDialog({ open, onClose, task, defaults, title }: TaskDialogP
 
   const clearSchedule = () => {
     setForm((prev) => ({ ...prev, dueDate: '', dueTime: '', reminderAt: '' }));
+  };
+
+  const toggleDependency = (id: string) => {
+    setForm((prev) => ({
+      ...prev,
+      dependsOn: prev.dependsOn.includes(id)
+        ? prev.dependsOn.filter((dep) => dep !== id)
+        : [...prev.dependsOn, id],
+    }));
+  };
+
+  const handleSaveTemplate = async () => {
+    const name = templateName.trim();
+    if (!name) {
+      toast.error('Give the template a name first.');
+      return;
+    }
+    if (!form.title.trim()) {
+      toast.error('Add a task title before saving a template.');
+      return;
+    }
+    try {
+      await createTemplate.mutateAsync({
+        name,
+        title: form.title.trim(),
+        description: form.description.trim(),
+        priority: form.priority as TaskPriority,
+        category: form.category as TaskCategory,
+        projectId: form.projectId || null,
+        tags: parsedTags,
+        estimateMinutes: form.estimateMinutes ? Number(form.estimateMinutes) : null,
+        recurrence: form.recurrence as Recurrence,
+        subtasks: form.subtasks.map((subtask) => ({ title: subtask.title })),
+      });
+      toast.success('Template saved.');
+      setTemplateName('');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
   };
 
   return (
@@ -377,6 +449,89 @@ export function TaskDialog({ open, onClose, task, defaults, title }: TaskDialogP
               </Select>
             </div>
           </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Estimate"
+            htmlFor="task-estimate"
+            error={errors.estimateMinutes}
+            hint="Planned focus time in minutes."
+          >
+            <Input
+              id="task-estimate"
+              type="number"
+              min={1}
+              max={1440}
+              placeholder="e.g. 45"
+              value={form.estimateMinutes}
+              aria-invalid={Boolean(errors.estimateMinutes)}
+              onChange={(event) => update('estimateMinutes', event.target.value)}
+            />
+          </Field>
+          <Field label="Board stage" htmlFor="task-stage">
+            <Select
+              id="task-stage"
+              value={form.stage}
+              onChange={(event) => update('stage', event.target.value as TaskStage)}
+            >
+              <option value="todo">To do</option>
+              <option value="doing">In progress</option>
+              <option value="done">Done</option>
+            </Select>
+          </Field>
+        </div>
+
+        {dependencyOptions.length > 0 ? (
+          <div>
+            <p className="label">Depends on</p>
+            <p className="mt-0.5 text-[11.5px] text-muted">
+              A task cannot be completed until its dependencies are done.
+            </p>
+            <div className="mt-2 max-h-36 space-y-1 overflow-y-auto rounded-xl border border-line bg-surface2/30 p-2">
+              {dependencyOptions.map((candidate) => (
+                <label
+                  key={candidate.id}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] text-ink hover:bg-surface"
+                >
+                  <input
+                    type="checkbox"
+                    checked={form.dependsOn.includes(candidate.id)}
+                    onChange={() => toggleDependency(candidate.id)}
+                    className="h-3.5 w-3.5 accent-[rgb(var(--accent))]"
+                  />
+                  <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
+                  <span className="text-[11px] text-muted">{candidate.status}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="rounded-2xl border border-line bg-surface2/30 p-3.5">
+          <p className="flex items-center gap-2 text-[12.5px] font-semibold text-ink">
+            <Save className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+            Reusable template
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Input
+              aria-label="Template name"
+              placeholder="Template name, e.g. Weekly review"
+              value={templateName}
+              maxLength={120}
+              onChange={(event) => setTemplateName(event.target.value)}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              className="shrink-0"
+              loading={createTemplate.isPending}
+              disabled={!templateName.trim()}
+              onClick={() => void handleSaveTemplate()}
+            >
+              Save
+            </Button>
+          </div>
         </div>
 
         <Field

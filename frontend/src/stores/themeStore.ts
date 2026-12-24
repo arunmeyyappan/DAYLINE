@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SettingsTheme } from '../types';
+import type { AccessibilityPreferences, AccentColor, SettingsTheme } from '../types';
 
 const STORAGE_KEY = 'dayline:theme';
 
@@ -60,6 +60,29 @@ function applyThemeToDocument(mode: SettingsTheme, resolved: ResolvedTheme): voi
   }
 }
 
+/** Applies the user's chosen accent palette via <html data-accent="...">. */
+export function applyAccentColor(color: AccentColor | null | undefined): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (!color || color === 'indigo') {
+    // Indigo is the built-in default; leave theme-specific accents untouched.
+    root.removeAttribute('data-accent');
+    return;
+  }
+  root.setAttribute('data-accent', color);
+}
+
+/** Applies accessibility preferences (motion, contrast, text size) to <html>. */
+export function applyAccessibilityPreferences(
+  prefs: AccessibilityPreferences | null | undefined,
+): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.setAttribute('data-reduced-motion', prefs?.reducedMotion ? 'true' : 'false');
+  root.setAttribute('data-high-contrast', prefs?.highContrast ? 'true' : 'false');
+  root.setAttribute('data-font-scale', prefs?.fontScale ?? 'md');
+}
+
 interface ThemeState {
   mode: SettingsTheme;
   resolved: ResolvedTheme;
@@ -67,6 +90,8 @@ interface ThemeState {
   setMode: (mode: SettingsTheme, persist?: boolean) => void;
   /** Re-applies the current mode, e.g. when the OS colour scheme changes. */
   apply: () => void;
+  /** Applies accent color and accessibility preferences from settings. */
+  applySettings: (settings: { accentColor?: AccentColor; accessibility?: AccessibilityPreferences } | null) => void;
 }
 
 const initialMode = readStoredMode();
@@ -89,5 +114,9 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     const resolved = resolveTheme(mode);
     applyThemeToDocument(mode, resolved);
     set({ resolved });
+  },
+  applySettings: (settings) => {
+    applyAccentColor(settings?.accentColor ?? null);
+    applyAccessibilityPreferences(settings?.accessibility ?? null);
   },
 }));

@@ -4,14 +4,20 @@ import {
   BellRing,
   CalendarDays,
   Clock,
+  Info,
   MapPin,
+  Repeat,
   Trash2,
 } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { Button } from '../ui/Button';
-import { Field, Input, Select, Textarea } from '../ui/Form';
+import { Field, Input, Select, Switch, Textarea } from '../ui/Form';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { CATEGORY_OPTIONS, REMINDER_OPTIONS } from '../../lib/constants';
+import {
+  CATEGORY_OPTIONS,
+  RECURRENCE_OPTIONS,
+  REMINDER_OPTIONS,
+} from '../../lib/constants';
 import { addDaysKey, todayKey } from '../../lib/dates';
 import { getErrorMessage, getFieldErrors } from '../../lib/api';
 import {
@@ -19,7 +25,12 @@ import {
   useDeleteEvent,
   useUpdateEvent,
 } from '../../hooks/queries';
-import type { CalendarEvent, EventInputPayload, TaskCategory } from '../../types';
+import type {
+  CalendarEvent,
+  EventInputPayload,
+  Recurrence,
+  TaskCategory,
+} from '../../types';
 
 interface EventDialogProps {
   open: boolean;
@@ -32,11 +43,15 @@ interface FormState {
   title: string;
   description: string;
   date: string;
+  endDate: string;
   startTime: string;
   endTime: string;
+  allDay: boolean;
   location: string;
   category: TaskCategory;
   reminderMinutes: string;
+  recurrence: Recurrence;
+  recurrenceEndDate: string;
 }
 
 function addHour(time: string): string {
@@ -48,20 +63,37 @@ function addHour(time: string): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function initialState(event: CalendarEvent | null | undefined, defaults?: EventDialogProps['defaults']): FormState {
-  const startTime = event?.startTime ?? defaults?.startTime ?? '09:00';
+function initialState(
+  event: CalendarEvent | null | undefined,
+  defaults?: EventDialogProps['defaults'],
+): FormState {
+  const startTime =
+    event?.allDay ? '09:00' : event?.startTime ?? defaults?.startTime ?? '09:00';
+  const allDay = event?.allDay ?? false;
+  // Recurring occurrences are virtual copies: edit the underlying series.
+  const seriesDate =
+    event?.isRecurringOccurrence && event.seriesDate ? event.seriesDate : event?.date;
+  const seriesEndDate = event?.isRecurringOccurrence
+    ? event.seriesEndDate ?? null
+    : event?.endDate ?? null;
   return {
     title: event?.title ?? '',
     description: event?.description ?? '',
-    date: event?.date ?? defaults?.date ?? todayKey(),
+    date: seriesDate ?? defaults?.date ?? todayKey(),
+    endDate: seriesEndDate ?? '',
     startTime,
-    endTime: event?.endTime ?? defaults?.endTime ?? addHour(startTime),
+    endTime: event?.allDay
+      ? '10:00'
+      : event?.endTime ?? defaults?.endTime ?? addHour(startTime),
+    allDay,
     location: event?.location ?? '',
     category: event?.category ?? 'work',
     reminderMinutes:
       event?.reminderMinutes !== null && event?.reminderMinutes !== undefined
         ? String(event.reminderMinutes)
         : '10',
+    recurrence: event?.recurrence ?? 'none',
+    recurrenceEndDate: event?.recurrenceEndDate ?? '',
   };
 }
 
@@ -86,6 +118,7 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
   }, [open, event?.id, event?.updatedAt]);
 
   const saving = createEvent.isPending || updateEvent.isPending;
+  const editingSeries = Boolean(editing && form.recurrence !== 'none');
 
   const update = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -97,15 +130,45 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
     });
   };
 
+  const toggleAllDay = (value: boolean) => {
+    setForm((prev) => {
+      if (value) return { ...prev, allDay: true };
+      const timesAreFullDay = prev.startTime === '00:00' && prev.endTime === '23:59';
+      return timesAreFullDay
+        ? { ...prev, allDay: false, startTime: '09:00', endTime: '10:00' }
+        : { ...prev, allDay: false };
+    });
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.startTime;
+      delete next.endTime;
+      return next;
+    });
+  };
+
   const handleSubmit = async (submitEvent?: FormEvent) => {
     submitEvent?.preventDefault();
     const nextErrors: Record<string, string> = {};
     if (!form.title.trim()) nextErrors.title = 'Give your event a title.';
     if (!form.date) nextErrors.date = 'Pick a date.';
-    if (!form.startTime) nextErrors.startTime = 'Pick a start time.';
-    if (!form.endTime) nextErrors.endTime = 'Pick an end time.';
-    if (form.startTime && form.endTime && form.endTime <= form.startTime) {
-      nextErrors.endTime = 'The end time must be after the start time.';
+    if (!form.allDay) {
+      if (!form.startTime) nextErrors.startTime = 'Pick a start time.';
+      if (!form.endTime) nextErrors.endTime = 'Pick an end time.';
+      if (form.startTime && form.endTime && form.endTime <= form.startTime) {
+        nextErrors.endTime = 'The end time must be after the start time.';
+      }
+    }
+    if (form.endDate && form.date && form.endDate < form.date) {
+      nextErrors.endDate = 'The end date must be on or after the start date.';
+    }
+    if (
+      form.recurrence !== 'none' &&
+      form.recurrenceEndDate &&
+      form.date &&
+      form.recurrenceEndDate < form.date
+    ) {
+      nextErrors.recurrenceEndDate =
+        'The repeat end date must be on or after the start date.';
     }
     setErrors(nextErrors);
     setFormError(null);
@@ -115,20 +178,31 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
       title: form.title.trim(),
       description: form.description.trim(),
       date: form.date,
-      startTime: form.startTime,
-      endTime: form.endTime,
+      endDate: form.endDate && form.endDate > form.date ? form.endDate : null,
+      startTime: form.allDay ? '00:00' : form.startTime,
+      endTime: form.allDay ? '23:59' : form.endTime,
+      allDay: form.allDay,
       location: form.location.trim(),
       category: form.category,
       reminderMinutes: form.reminderMinutes === '' ? null : Number(form.reminderMinutes),
+      recurrence: form.recurrence,
+      recurrenceEndDate:
+        form.recurrence === 'none' ? null : form.recurrenceEndDate || null,
     };
 
     try {
       if (event) {
         await updateEvent.mutateAsync({ id: event.id, ...payload });
-        toast.success('Event updated.');
+        toast.success(
+          editingSeries ? 'Repeating series updated.' : 'Event updated.',
+        );
       } else {
         await createEvent.mutateAsync(payload);
-        toast.success('Event added to your calendar.');
+        toast.success(
+          form.recurrence !== 'none'
+            ? 'Repeating event added to your calendar.'
+            : 'Event added to your calendar.',
+        );
       }
       onClose();
     } catch (error) {
@@ -146,7 +220,9 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
     try {
       await deleteEvent.mutateAsync(event.id);
       setConfirmDelete(false);
-      toast.success('Event deleted.');
+      toast.success(
+        editingSeries ? 'Repeating series deleted.' : 'Event deleted.',
+      );
       onClose();
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -167,7 +243,7 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
         title={editing ? 'Edit event' : 'Add event'}
         description={
           editing
-            ? 'Adjust the time, place or reminder for this event.'
+            ? 'Adjust the time, place, repeat pattern or reminder for this event.'
             : 'Block time on your calendar so it actually happens.'
         }
         icon={<CalendarDays className="h-5 w-5" />}
@@ -204,6 +280,16 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
             </div>
           ) : null}
 
+          {event?.isRecurringOccurrence ? (
+            <div className="flex items-start gap-2 rounded-xl border border-accent/25 bg-accent/[0.07] px-3.5 py-3 text-[12.5px] leading-relaxed text-ink/85">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <span>
+                This is part of a repeating series. Changes and deletions apply to every
+                occurrence in the series.
+              </span>
+            </div>
+          ) : null}
+
           <Field label="Title" htmlFor="event-title" error={errors.title} required>
             <Input
               id="event-title"
@@ -231,57 +317,124 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
               <Clock className="h-4 w-4 text-accent" aria-hidden="true" />
               When
             </p>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Date" htmlFor="event-date" error={errors.date}>
+
+            <div className="mb-3 rounded-xl border border-line bg-surface px-3 py-2.5">
+              <Switch
+                id="event-all-day"
+                checked={form.allDay}
+                onCheckedChange={toggleAllDay}
+                label="All day"
+                description="Shows as a full-day block in the all-day strip and month view."
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Starts on" htmlFor="event-date" error={errors.date}>
                 <Input
                   id="event-date"
                   type="date"
                   value={form.date}
                   aria-invalid={Boolean(errors.date)}
-                  onChange={(changeEvent) => update('date', changeEvent.target.value)}
-                />
-              </Field>
-              <Field label="Starts" htmlFor="event-start" error={errors.startTime}>
-                <Input
-                  id="event-start"
-                  type="time"
-                  value={form.startTime}
-                  aria-invalid={Boolean(errors.startTime)}
                   onChange={(changeEvent) => {
                     const value = changeEvent.target.value;
                     setForm((prev) => ({
                       ...prev,
-                      startTime: value,
-                      endTime:
-                        prev.endTime <= value || prev.endTime === addHour(prev.startTime)
-                          ? addHour(value)
-                          : prev.endTime,
+                      date: value,
+                      endDate:
+                        prev.endDate && value && prev.endDate < value ? '' : prev.endDate,
+                      recurrenceEndDate:
+                        prev.recurrenceEndDate && value && prev.recurrenceEndDate < value
+                          ? ''
+                          : prev.recurrenceEndDate,
                     }));
                     setErrors((prev) => {
                       const next = { ...prev };
-                      delete next.startTime;
-                      delete next.endTime;
+                      delete next.date;
+                      delete next.endDate;
+                      delete next.recurrenceEndDate;
                       return next;
                     });
                   }}
                 />
               </Field>
-              <Field label="Ends" htmlFor="event-end" error={errors.endTime}>
+              <Field
+                label="Ends on (optional)"
+                htmlFor="event-end-date"
+                error={errors.endDate}
+                hint="Leave empty for a single-day event."
+              >
                 <Input
-                  id="event-end"
-                  type="time"
-                  value={form.endTime}
-                  aria-invalid={Boolean(errors.endTime)}
-                  onChange={(changeEvent) => update('endTime', changeEvent.target.value)}
+                  id="event-end-date"
+                  type="date"
+                  value={form.endDate}
+                  min={form.date || undefined}
+                  aria-invalid={Boolean(errors.endDate)}
+                  onChange={(changeEvent) => update('endDate', changeEvent.target.value)}
                 />
               </Field>
             </div>
+
+            {!form.allDay ? (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field label="Starts" htmlFor="event-start" error={errors.startTime}>
+                  <Input
+                    id="event-start"
+                    type="time"
+                    value={form.startTime}
+                    aria-invalid={Boolean(errors.startTime)}
+                    onChange={(changeEvent) => {
+                      const value = changeEvent.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        startTime: value,
+                        endTime:
+                          prev.endTime <= value || prev.endTime === addHour(prev.startTime)
+                            ? addHour(value)
+                            : prev.endTime,
+                      }));
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.startTime;
+                        delete next.endTime;
+                        return next;
+                      });
+                    }}
+                  />
+                </Field>
+                <Field label="Ends" htmlFor="event-end" error={errors.endTime}>
+                  <Input
+                    id="event-end"
+                    type="time"
+                    value={form.endTime}
+                    aria-invalid={Boolean(errors.endTime)}
+                    onChange={(changeEvent) => update('endTime', changeEvent.target.value)}
+                  />
+                </Field>
+              </div>
+            ) : (
+              <p className="mt-3 text-[11.5px] leading-relaxed text-muted">
+                All-day events cover the whole day and can span multiple days with the end
+                date above.
+              </p>
+            )}
+
             <div className="mt-3 flex flex-wrap gap-1.5">
               {quickDates.map((quick) => (
                 <button
                   key={quick.label}
                   type="button"
-                  onClick={() => update('date', quick.value)}
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      date: quick.value,
+                      endDate:
+                        prev.endDate && prev.endDate < quick.value ? '' : prev.endDate,
+                      recurrenceEndDate:
+                        prev.recurrenceEndDate && prev.recurrenceEndDate < quick.value
+                          ? ''
+                          : prev.recurrenceEndDate,
+                    }))
+                  }
                   className={`rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                     form.date === quick.value
                       ? 'border-accent/40 bg-accent/10 text-accent'
@@ -291,6 +444,49 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
                   {quick.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-surface2/40 p-4">
+            <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-ink">
+              <Repeat className="h-4 w-4 text-accent" aria-hidden="true" />
+              Repeat
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Frequency" htmlFor="event-recurrence">
+                <Select
+                  id="event-recurrence"
+                  value={form.recurrence}
+                  onChange={(changeEvent) =>
+                    update('recurrence', changeEvent.target.value as Recurrence)
+                  }
+                >
+                  {RECURRENCE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {form.recurrence !== 'none' ? (
+                <Field
+                  label="Repeat until (optional)"
+                  htmlFor="event-recurrence-end"
+                  error={errors.recurrenceEndDate}
+                  hint="Leave empty to repeat indefinitely."
+                >
+                  <Input
+                    id="event-recurrence-end"
+                    type="date"
+                    value={form.recurrenceEndDate}
+                    min={form.date || undefined}
+                    aria-invalid={Boolean(errors.recurrenceEndDate)}
+                    onChange={(changeEvent) =>
+                      update('recurrenceEndDate', changeEvent.target.value)
+                    }
+                  />
+                </Field>
+              ) : null}
             </div>
           </div>
 
@@ -357,13 +553,15 @@ export function EventDialog({ open, onClose, event, defaults }: EventDialogProps
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => void handleDelete()}
-        title="Delete this event?"
+        title={editingSeries ? 'Delete this repeating event?' : 'Delete this event?'}
         description={
           event
-            ? `"${event.title}" will be permanently removed from your calendar.`
+            ? editingSeries
+              ? `"${event.title}" and every occurrence in its repeating series will be permanently removed from your calendar.`
+              : `"${event.title}" will be permanently removed from your calendar.`
             : 'This event will be permanently removed.'
         }
-        confirmLabel="Delete event"
+        confirmLabel={editingSeries ? 'Delete series' : 'Delete event'}
         loading={deleteEvent.isPending}
       />
     </>

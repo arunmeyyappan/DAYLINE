@@ -14,6 +14,8 @@ import { getSettings } from './settingsService';
 import { recomputeDay } from './statsService';
 
 const ACTIVE_STATUSES = ['running', 'paused'] as const;
+/** A session left paused for longer than this is automatically cancelled. */
+export const PAUSED_SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000;
 
 export function sessionEndsAt(session: IFocusSession): Date | null {
   if (session.status !== 'running') return null;
@@ -148,10 +150,25 @@ async function finishSession(
   return { session: updated, alreadyCompleted: false, completedNow: true };
 }
 
-/** Auto-completes running sessions whose intended end has already passed. */
+/**
+ * Reconciles abandoned sessions:
+ *  - running sessions past their intended end are auto-completed;
+ *  - sessions paused for longer than PAUSED_SESSION_EXPIRY_MS are cancelled so
+ *    the user is never locked out of starting a new block.
+ */
 async function autoCompleteExpired(userId: string, timezone: string) {
   const active = await findActive(userId);
-  if (!active || active.status !== 'running') return;
+  if (!active) return;
+  if (active.status === 'paused') {
+    if (active.pausedAt && Date.now() - active.pausedAt.getTime() > PAUSED_SESSION_EXPIRY_MS) {
+      await FocusSession.findOneAndUpdate(
+        { _id: active._id, userId, status: 'paused' },
+        { $set: { status: 'cancelled', pausedAt: null, endedAt: new Date() } },
+      );
+    }
+    return;
+  }
+  if (active.status !== 'running') return;
 
   const endsAt = sessionEndsAt(active);
   if (!endsAt) return;
@@ -261,6 +278,20 @@ export async function cancelSession(userId: string, sessionId: string) {
   return session;
 }
 
+export async function updateSessionNote(
+  userId: string,
+  sessionId: string,
+  note: string,
+) {
+  const session = await FocusSession.findOneAndUpdate(
+    { _id: sessionId, userId },
+    { $set: { note } },
+    { new: true },
+  );
+  if (!session) throw AppError.notFound('That focus session could not be found.');
+  return session;
+}
+
 export async function listSessions(
   userId: string,
   query: {
@@ -348,6 +379,12 @@ export async function getFocusStats(
   const weekSessions = weekAgg[0]?.sessions ?? 0;
   const streak = calculateStreak(dates as string[], today);
 
+  const weekGoalMinutes = settings.weeklyFocusGoalMinutes ?? 600;
+  const weekGoalPercent =
+    weekGoalMinutes > 0
+      ? Math.min(100, Math.round((weekMinutes / weekGoalMinutes) * 100))
+      : 0;
+
   return {
     today,
     todayMinutes,
@@ -355,6 +392,8 @@ export async function getFocusStats(
     weekStart,
     weekMinutes,
     weekSessions,
+    weekGoalMinutes,
+    weekGoalPercent,
     currentStreak: streak.current,
     bestStreak: streak.best,
     goalMinutes: settings.dailyFocusGoalMinutes,

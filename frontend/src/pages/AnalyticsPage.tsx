@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -22,7 +22,9 @@ import {
   CalendarRange,
   CheckCircle2,
   Clock,
+  Download,
   Flame,
+  FolderKanban,
   Gauge,
   Info,
   Layers,
@@ -37,7 +39,9 @@ import {
 import { useAuthStore } from '../stores/authStore';
 import { useThemeStore } from '../stores/themeStore';
 import { useNow } from '../hooks/useNow';
-import { useAnalytics } from '../hooks/queries';
+import { useAnalytics, useAnalyticsHeatmap, useAnalyticsGoals, useAnalyticsProjects } from '../hooks/queries';
+import { downloadAnalyticsExport, api } from '../lib/api';
+import type { AnalyticsCompare, AnalyticsGoalTrends, AnalyticsHeatmap, AnalyticsProject } from '../types';
 import {
   CHART_PALETTES,
   PROJECT_COLORS,
@@ -51,6 +55,7 @@ import {
   startOfWeekKey,
   toDateKey,
 } from '../lib/dates';
+import toast from 'react-hot-toast';
 import { getErrorMessage } from '../lib/api';
 import { cn } from '../lib/utils';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -175,6 +180,354 @@ function InsightCard({ icon: Icon, label, value, hint, tone, dotColor }: Insight
   );
 }
 
+type ChartPalette = (typeof CHART_PALETTES)['light'] | (typeof CHART_PALETTES)['dark'];
+
+function HeatmapChart({ data }: { data: AnalyticsHeatmap }) {
+  const levelColors = [
+    'transparent',
+    'rgb(var(--accent) / 0.15)',
+    'rgb(var(--accent) / 0.35)',
+    'rgb(var(--accent) / 0.6)',
+    'rgb(var(--accent))',
+  ];
+  return (
+    <div className="card min-w-0 p-4 sm:p-5">
+      <div className="grid gap-4">
+        <div className="flex flex-wrap items-center gap-4 text-[12px] text-muted">
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: levelColors[1] }} />
+            Light
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: levelColors[2] }} />
+            Moderate
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: levelColors[3] }} />
+            Strong
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-sm" style={{ backgroundColor: levelColors[4] }} />
+            Peak
+          </span>
+          <span className="flex items-center gap-1.5 ml-auto">
+            <span className="h-3 w-3 rounded-sm border border-line" />
+            No activity
+          </span>
+        </div>
+        <div className="flex overflow-x-auto pb-2 -mx-2 px-2" role="img" aria-label="Activity heatmap">
+          <div
+            className="grid gap-1"
+            style={{ gridTemplateColumns: `repeat(${data.days.length}, 32px)` }}
+          >
+            {data.days.map((day) => (
+              <div
+                key={day.date}
+                className="relative flex flex-col items-center gap-1 rounded-lg"
+                style={{
+                  backgroundColor: levelColors[day.level],
+                  minHeight: 120,
+                }}
+                title={`${format(parseDateKey(day.date), 'EEE, d MMM yyyy')}: ${day.focusMinutes} min focus, ${day.tasksCompleted} tasks`}
+              >
+                <span className="text-[9px] font-medium text-muted mt-1">
+                  {format(parseDateKey(day.date), 'd')}
+                </span>
+                <span className="tnum text-[9px] font-semibold text-ink/70 mb-1">
+                  {day.focusMinutes}
+                </span>
+                {day.tasksCompleted > 0 && (
+                  <span className="text-[8px] font-medium text-success mb-1">
+                    +{day.tasksCompleted}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-[11.5px] text-muted">
+          <span>Range: {format(parseDateKey(data.range.from), 'd MMM yyyy')} – {format(parseDateKey(data.range.to), 'd MMM yyyy')}</span>
+          <span>Active days: {data.activeDays} of {data.range.days}</span>
+          <span>Goal: {formatMinutes(data.goalMinutes)}/day</span>
+          <span>Max day: {formatMinutes(data.maxFocusMinutes)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GoalsChart({ data, palette }: { data: AnalyticsGoalTrends; palette: ChartPalette }) {
+  return (
+    <div className="card min-w-0 p-4 sm:p-5">
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section className="card min-w-0 p-4" aria-label="Daily goal adherence">
+          <CardHeader
+            icon={<Target className="h-[18px] w-[18px]" />}
+            title="Daily Goal"
+            subtitle={`${formatMinutes(data.dailyGoalMinutes)} minutes per day`}
+            action={<ChartLegendChip color={palette.accent} label="Focus" />}
+          />
+          <div className="mt-4 h-[220px] w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={data.days} margin={{ top: 8, right: 0, left: -18, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="4 4" stroke={palette.grid} vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={(value: string) => format(parseDateKey(value), 'd MMM')}
+                  tick={{ fill: palette.axis, fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={28}
+                  tickMargin={8}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fill: palette.axis, fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={42}
+                />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelFormatter={(label) => format(parseDateKey(String(label)), 'EEEE, d MMM yyyy')}
+                  formatter={(value) => [formatMinutes(Number(value)), 'Focus']}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="focusMinutes"
+                  name="Focus"
+                  stroke={palette.accent}
+                  strokeWidth={2}
+                  fill="rgb(var(--accent) / 0.12)"
+                  activeDot={{ r: 4, strokeWidth: 0 }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+        <section className="card min-w-0 p-4" aria-label="Weekly goal adherence">
+          <CardHeader
+            icon={<Target className="h-[18px] w-[18px]" />}
+            title="Weekly Goal"
+            subtitle={`${formatMinutes(data.weeklyGoalMinutes)} minutes per week`}
+            action={<ChartLegendChip color={palette.success} label="Focus" />}
+          />
+          <div className="mt-4 h-[220px] w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data.weeks} margin={{ top: 8, right: 4, left: -22, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="4 4" stroke={palette.grid} vertical={false} />
+                <XAxis
+                  dataKey="weekStart"
+                  tickFormatter={(value: string) => format(parseDateKey(value), 'd MMM')}
+                  tick={{ fill: palette.axis, fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={40}
+                  tickMargin={8}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fill: palette.axis, fontSize: 11 }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={40}
+                />
+                <Tooltip
+                  contentStyle={TOOLTIP_STYLE}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                  itemStyle={TOOLTIP_ITEM_STYLE}
+                  labelFormatter={(label) => format(parseDateKey(String(label)), 'EEEE, d MMM yyyy')}
+                  formatter={(value) => [formatMinutes(Number(value)), 'Focus']}
+                />
+                <Bar dataKey="focusMinutes" name="Focus" fill={palette.success} radius={[6, 6, 0, 0]} maxBarSize={30} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total focus"
+          value={formatMinutes(data.summary.totalFocusMinutes)}
+          hint={`${data.summary.averageDailyFocusMinutes} min/day avg`}
+          icon={Timer}
+          tone="accent"
+        />
+        <StatCard
+          label="Days met goal"
+          value={`${data.summary.daysMet} / ${data.summary.daysTracked}`}
+          hint={`${data.summary.dailyAdherencePercent}% adherence`}
+          icon={CheckCircle2}
+          tone="success"
+        />
+        <StatCard
+          label="Weeks met goal"
+          value={`${data.summary.weeksMet} / ${data.summary.totalWeeks}`}
+          hint={`${data.summary.weeklyAdherencePercent}% adherence`}
+          icon={Target}
+          tone="warning"
+        />
+        <StatCard
+          label="Current streak"
+          value={`${data.days.filter((d) => d.met).length} days`}
+          hint="Consecutive days meeting daily goal"
+          icon={Flame}
+          tone="danger"
+        />
+      </div>
+    </div>
+  );
+}
+
+function ProjectsChart({ data, palette }: { data: AnalyticsProject[]; palette: ChartPalette }) {
+  return (
+    <div className="card min-w-0 p-4 sm:p-5">
+      <div className="space-y-4">
+        <div
+          className="w-full min-w-0"
+          style={{ height: Math.max(160, data.length * 44 + 24) }}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} layout="vertical" margin={{ top: 0, right: 16, left: 0, bottom: 0 }} barCategoryGap={10}>
+              <XAxis type="number" hide domain={[0, 'dataMax']} />
+              <YAxis type="category" dataKey="name" width={120} tick={{ fill: palette.axis, fontSize: 12 }} tickLine={false} axisLine={false} />
+              <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL_STYLE} itemStyle={TOOLTIP_ITEM_STYLE} cursor={{ fill: 'rgb(var(--muted) / 0.06)' }} formatter={(value) => [formatMinutes(Number(value)), 'Focus minutes']} />
+              <Bar dataKey="focusMinutes" name="Focus minutes" radius={[0, 8, 8, 0]} maxBarSize={22}>
+                {data.map((entry, index) => (
+                  <Cell key={entry.projectId} fill={entry.color || PROJECT_COLORS[index % PROJECT_COLORS.length]} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {data.map((project) => (
+            <li key={project.projectId} className="flex items-center gap-2.5 rounded-xl border border-line bg-surface2/30 px-3 py-2.5">
+              <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-semibold text-ink">{project.name}</p>
+                <p className="mt-0.5 truncate text-[11px] text-muted">
+                  {formatMinutes(project.focusMinutes)} focus · {project.completedInRange}/{project.dueInRange} in range
+                </p>
+              </div>
+              <span className="tnum shrink-0 text-[12.5px] font-semibold text-ink">
+                {project.completionRate !== null ? `${project.completionRate}%` : '—'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function ComparisonPicker({
+  currentFrom,
+  onCompare,
+  loading,
+  error,
+  compareFrom,
+  compareTo,
+  setCompareFrom,
+  setCompareTo,
+}: {
+  currentFrom: string;
+  onCompare: () => Promise<void>;
+  loading: boolean;
+  error: string | null;
+  compareFrom: string;
+  compareTo: string;
+  setCompareFrom: (value: string) => void;
+  setCompareTo: (value: string) => void;
+}) {
+  return (
+    <div className="card min-w-0 p-4 sm:p-5">
+      <p className="text-[12.5px] text-muted mb-4">Pick a previous period to compare against the current range.</p>
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,200px)_minmax(0,200px)_1fr] sm:items-end">
+        <div>
+          <label htmlFor="compare-from" className="label">From</label>
+          <Input id="compare-from" type="date" value={compareFrom} max={currentFrom} onChange={(e) => setCompareFrom(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="compare-to" className="label">To</label>
+          <Input id="compare-to" type="date" value={compareTo} max={currentFrom} onChange={(e) => setCompareTo(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={onCompare} loading={loading} disabled={loading}>
+            Compare
+          </Button>
+          <Button variant="secondary" onClick={() => { setCompareFrom(addDaysKey(currentFrom, -7)); setCompareTo(currentFrom); }}>
+            Last 7 days before range
+          </Button>
+          <Button variant="secondary" onClick={() => { setCompareFrom(addDaysKey(currentFrom, -30)); setCompareTo(currentFrom); }}>
+            Last 30 days before range
+          </Button>
+        </div>
+      </div>
+      {error ? <p role="alert" className="mt-2 text-xs font-medium text-danger">{error}</p> : null}
+    </div>
+  );
+}
+
+function ComparisonChart({ data, palette }: { data: AnalyticsCompare; palette: ChartPalette }) {
+  return (
+    <div className="card min-w-0 p-4 sm:p-5">
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section className="card min-w-0 p-4" aria-label="Current period">
+          <CardHeader
+            icon={<BarChart3 className="h-[18px] w-[18px]" />}
+            title="Current"
+            subtitle={`${format(parseDateKey(data.current.range.from), 'd MMM')} – ${format(parseDateKey(data.current.range.to), 'd MMM')}`}
+          />
+          <ul className="mt-4 space-y-2">
+            {data.metrics.map((metric) => (
+              <li key={metric.key} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface2/30 px-3 py-2.5">
+                <span className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
+                  <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: palette.accent }} />
+                  {metric.label}
+                </span>
+                <span className="tnum shrink-0 text-[12.5px] font-semibold text-ink">{metric.current}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="card min-w-0 p-4" aria-label="Comparison period">
+          <CardHeader
+            icon={<BarChart3 className="h-[18px] w-[18px]" />}
+            title="Comparison"
+            subtitle={`${format(parseDateKey(data.comparison.range.from), 'd MMM')} – ${format(parseDateKey(data.comparison.range.to), 'd MMM')}`}
+          />
+          <ul className="mt-4 space-y-2">
+            {data.metrics.map((metric) => (
+              <li key={metric.key} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface2/30 px-3 py-2.5">
+                <span className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
+                  <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: palette.success }} />
+                  {metric.label}
+                </span>
+                <span className="tnum shrink-0 text-[12.5px] font-semibold text-ink">{metric.comparison}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {data.metrics.map((metric) => (
+          <StatCard
+            key={metric.key}
+            label={metric.label}
+            value={metric.change === null ? '—' : `${metric.change > 0 ? '+' : ''}${metric.change.toFixed(1)}%`}
+            hint={metric.change === null ? 'No prior data' : metric.change > 0 ? 'Improved' : 'Declined'}
+            icon={metric.change === null ? Info : metric.change > 0 ? TrendingUp : AlertTriangle}
+            tone={metric.change === null ? 'neutral' : metric.change > 0 ? 'success' : 'danger'}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function AnalyticsPage() {
   const settings = useAuthStore((state) => state.settings);
   const resolvedTheme = useThemeStore((state) => state.resolved);
@@ -220,6 +573,9 @@ export default function AnalyticsPage() {
 
   const rangeValid = rangeError === null;
   const analyticsQuery = useAnalytics(range.from, range.to, rangeValid);
+  const heatmapQuery = useAnalyticsHeatmap(range.from, range.to, rangeValid);
+  const goalsQuery = useAnalyticsGoals(range.from, range.to, rangeValid);
+  const projectsQuery = useAnalyticsProjects(range.from, range.to, rangeValid);
   const data = analyticsQuery.data;
 
   const isInitialLoading = analyticsQuery.isLoading && !data;
@@ -299,6 +655,62 @@ export default function AnalyticsPage() {
   }, [data]);
 
   const rangeSummary = rangeValid ? formatRangeSummary(range.from, range.to) : '';
+
+  const [compareFrom, setCompareFrom] = useState(() => addDaysKey(range.from, -7));
+  const [compareTo, setCompareTo] = useState(() => range.from);
+  const [compareData, setCompareData] = useState<AnalyticsCompare | null>(null);
+  const [compareError, setCompareError] = useState<string | null>(null);
+  const compareLoading = useRef(false);
+  const [, forceUpdate] = useState({});
+
+  const handleCompare = async () => {
+    if (!range.from || !range.to || !compareFrom || !compareTo) return;
+    if (compareFrom > compareTo) {
+      setCompareError('Comparison start must be on or before end.');
+      return;
+    }
+    const span = diffDays(compareFrom, compareTo) + 1;
+    if (span > MAX_RANGE_DAYS) {
+      setCompareError('Comparison range must be one year or less.');
+      return;
+    }
+    setCompareError(null);
+    compareLoading.current = true;
+    forceUpdate((prev) => ({ ...prev }));
+    try {
+      const result = await api.get<AnalyticsCompare>('/analytics/compare', {
+        from: range.from,
+        to: range.to,
+        compareFrom,
+        compareTo,
+      });
+      setCompareData(result);
+      setCompareError(null);
+    } catch (error) {
+      setCompareError(getErrorMessage(error));
+      setCompareData(null);
+    } finally {
+      compareLoading.current = false;
+      forceUpdate((prev) => ({ ...prev }));
+    }
+  };
+
+  const handleExport = async (format: 'csv' | 'pdf') => {
+    if (!rangeValid || !range.from || !range.to) return;
+    try {
+      const blob = await downloadAnalyticsExport(range.from, range.to, format);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `dayline-analytics-${range.from}-to-${range.to}.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
 
   return (
     <div>
@@ -967,6 +1379,133 @@ export default function AnalyticsPage() {
                   }
                 />
               ))}
+            </div>
+          </section>
+
+          {/* Heatmap */}
+          <section aria-label="Activity heatmap">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Activity Heatmap</h2>
+              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-accent">
+                Daily intensity
+              </span>
+            </div>
+            {heatmapQuery.isLoading ? (
+              <ChartSkeleton />
+            ) : heatmapQuery.isError ? (
+              <div className="card min-w-0 p-4 sm:p-5">
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-danger/25 bg-danger/10 px-4 py-4 text-center">
+                  <p className="text-[13px] font-medium text-danger">Could not load heatmap data.</p>
+                  <Button size="sm" variant="secondary" onClick={() => void heatmapQuery.refetch()}>
+                    Try again
+                  </Button>
+                </div>
+              </div>
+            ) : heatmapQuery.data ? (
+              <HeatmapChart data={heatmapQuery.data} />
+            ) : (
+              <EmptyState compact className="mt-4" icon={CalendarRange} title="No activity for this range" description="Complete tasks or focus sessions to fill in the heatmap." />
+            )}
+          </section>
+
+          {/* Goal trends */}
+          <section aria-label="Goal trends">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Goal Progress</h2>
+              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-accent">
+                Daily & weekly adherence
+              </span>
+            </div>
+            {goalsQuery.isLoading ? (
+              <ChartSkeleton />
+            ) : goalsQuery.isError ? (
+              <div className="card min-w-0 p-4 sm:p-5">
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-danger/25 bg-danger/10 px-4 py-4 text-center">
+                  <p className="text-[13px] font-medium text-danger">Could not load goal trends.</p>
+                  <Button size="sm" variant="secondary" onClick={() => void goalsQuery.refetch()}>
+                    Try again
+                  </Button>
+                </div>
+              </div>
+            ) : goalsQuery.data ? (
+              <GoalsChart data={goalsQuery.data} palette={palette} />
+            ) : (
+              <EmptyState compact className="mt-4" icon={Target} title="No goal data" description="Set a daily or weekly focus goal to track your progress." />
+            )}
+          </section>
+
+          {/* Per-project stats */}
+          <section aria-label="Per-project statistics">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Projects</h2>
+              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-accent">
+                Focus & completion by project
+              </span>
+            </div>
+            {projectsQuery.isLoading ? (
+              <ChartSkeleton />
+            ) : projectsQuery.isError ? (
+              <div className="card min-w-0 p-4 sm:p-5">
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-danger/25 bg-danger/10 px-4 py-4 text-center">
+                  <p className="text-[13px] font-medium text-danger">Could not load project stats.</p>
+                  <Button size="sm" variant="secondary" onClick={() => void projectsQuery.refetch()}>
+                    Try again
+                  </Button>
+                </div>
+              </div>
+            ) : projectsQuery.data && projectsQuery.data.length > 0 ? (
+              <ProjectsChart data={projectsQuery.data} palette={palette} />
+            ) : (
+              <EmptyState compact className="mt-4" icon={FolderKanban} title="No project activity" description="Link focus sessions to tasks in projects to see breakdowns here." />
+            )}
+          </section>
+
+          {/* Custom comparison */}
+          <section aria-label="Period comparison">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Compare Periods</h2>
+              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-accent">
+                Custom range comparison
+              </span>
+            </div>
+            <ComparisonPicker
+              currentFrom={range.from}
+              onCompare={handleCompare}
+              loading={compareLoading.current}
+              error={compareError}
+              compareFrom={compareFrom}
+              compareTo={compareTo}
+              setCompareFrom={setCompareFrom}
+              setCompareTo={setCompareTo}
+            />
+            {compareData && <ComparisonChart data={compareData} palette={palette} />}
+          </section>
+
+          {/* Export buttons */}
+          <section aria-label="Export analytics">
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Export</h2>
+              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-accent">
+                Download CSV or PDF
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void handleExport('csv')}
+                disabled={!rangeValid || isInitialLoading || analyticsQuery.isFetching}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download CSV
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => void handleExport('pdf')}
+                disabled={!rangeValid || isInitialLoading || analyticsQuery.isFetching}
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download PDF
+              </Button>
             </div>
           </section>
 

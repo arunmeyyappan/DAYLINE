@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
@@ -11,10 +11,15 @@ import {
   Download,
   FolderKanban,
   Globe,
+  History,
   Info,
+  KeyRound,
+  Laptop,
   LayoutGrid,
+  Link2,
   Lock,
   LogOut,
+  Mail,
   Monitor,
   Moon,
   Palette,
@@ -23,6 +28,7 @@ import {
   Sun,
   Timer,
   Trash2,
+  Unlink,
   User,
   type LucideIcon,
 } from 'lucide-react';
@@ -32,9 +38,11 @@ import {
   useProjects,
   useUpdateSettings,
 } from '../hooks/queries';
-import { api, getErrorMessage } from '../lib/api';
+import { api, downloadFullDataExport, getErrorMessage, googleAuthErrorMessage, googleLinkUrl } from '../lib/api';
 import {
+  ACCENT_COLOR_OPTIONS,
   DEFAULT_WIDGETS,
+  FONT_SCALE_OPTIONS,
   TIMEZONE_FALLBACKS,
   WIDGET_META,
   formatMinutes,
@@ -42,11 +50,14 @@ import {
 import { addDaysKey, toDateKey } from '../lib/dates';
 import { cn } from '../lib/utils';
 import type {
+  AuthAuditEvent,
+  AuthSessionInfo,
   CalendarEvent,
   DashboardWidgetPreference,
   FocusSession,
   FocusSettings,
   FocusStats,
+  FontScale,
   Note,
   NotificationPreferences,
   Project,
@@ -303,7 +314,7 @@ function ProfileSection() {
           <Field
             label="Email address"
             htmlFor="settings-email"
-            hint="Email is used to sign in and cannot be changed here."
+            hint="Use Security & sign-in below to change your email address."
           >
             <Input id="settings-email" value={user?.email ?? ''} readOnly disabled />
           </Field>
@@ -371,6 +382,576 @@ function ProfileSection() {
           </Button>
         </div>
       </form>
+    </SectionCard>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Security & sign-in                                                         */
+/* -------------------------------------------------------------------------- */
+
+const AUDIT_LABELS: Record<string, string> = {
+  register_request: 'Registration requested',
+  register_verify: 'Registration verified',
+  login_success: 'Signed in',
+  login_failed: 'Failed sign-in attempt',
+  logout: 'Signed out',
+  otp_login_request: 'Sign-in code requested',
+  otp_login_verify: 'Signed in with email code',
+  password_reset_request: 'Password reset requested',
+  password_reset: 'Password reset',
+  password_change: 'Password changed',
+  email_change_request: 'Email change requested',
+  email_change: 'Email address changed',
+  email_verify_request: 'Verification code requested',
+  email_verify: 'Email verified',
+  google_link: 'Google account linked',
+  google_unlink: 'Google account unlinked',
+  session_revoke: 'Session revoked',
+  account_delete: 'Account deleted',
+};
+
+function formatDevice(userAgent: string): string {
+  const value = userAgent.trim();
+  if (!value) return 'Unknown device';
+  return value.length > 80 ? `${value.slice(0, 77)}…` : value;
+}
+
+function SecuritySection() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const user = useAuthStore((state) => state.user);
+  const setUser = useAuthStore((state) => state.setUser);
+  const clear = useAuthStore((state) => state.clear);
+
+  // Password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  // Email change state
+  const [newEmail, setNewEmail] = useState('');
+  const [emailPassword, setEmailPassword] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [emailStep, setEmailStep] = useState<'idle' | 'confirm'>('idle');
+  const [emailErrors, setEmailErrors] = useState<Record<string, string>>({});
+  const [savingEmail, setSavingEmail] = useState(false);
+
+  // Google + sessions + activity state
+  const [googleWorking, setGoogleWorking] = useState(false);
+  const [sessions, setSessions] = useState<AuthSessionInfo[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [sessionWorking, setSessionWorking] = useState<string | null>(null);
+  const [events, setEvents] = useState<AuthAuditEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+
+  const googleParam = new URLSearchParams(location.search).get('google');
+
+  useEffect(() => {
+    if (!googleParam) return;
+    if (googleParam === 'linked') {
+      toast.success('Google account linked.');
+    } else {
+      toast.error(
+        googleParam === 'google_unavailable'
+          ? 'Google Sign-In is not configured on this server yet.'
+          : googleAuthErrorMessage(googleParam) ?? 'Google account linking could not be completed.',
+      );
+    }
+  }, [googleParam]);
+
+  const loadSessions = async () => {
+    try {
+      const result = await api.get<{ sessions: AuthSessionInfo[] }>('/auth/sessions');
+      setSessions(result.sessions);
+    } catch {
+      // Keep the last known list if loading fails.
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
+
+  const loadActivity = async () => {
+    try {
+      const result = await api.get<{ events: AuthAuditEvent[] }>('/auth/activity', {
+        limit: 10,
+      });
+      setEvents(result.events);
+    } catch {
+      // Activity is informational only.
+    } finally {
+      setEventsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadSessions();
+    void loadActivity();
+  }, []);
+
+  const handlePasswordSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    if (user?.hasPassword && !currentPassword) {
+      nextErrors.currentPassword = 'Enter your current password.';
+    }
+    if (newPassword.length < 8) nextErrors.newPassword = 'Use at least 8 characters.';
+    else if (newPassword.length > 72) nextErrors.newPassword = 'Use 72 characters or fewer.';
+    if (confirmPassword !== newPassword) nextErrors.confirmPassword = 'Passwords do not match.';
+    setPasswordErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setSavingPassword(true);
+    try {
+      const result = await api.patch<{ user: UserType }>('/auth/password', {
+        ...(user?.hasPassword ? { currentPassword } : {}),
+        newPassword,
+      });
+      setUser(result.user);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordErrors({});
+      toast.success(
+        user?.hasPassword
+          ? 'Password changed. Other devices have been signed out.'
+          : 'Password set. You can now sign in with email and password.',
+      );
+      await loadSessions();
+      await loadActivity();
+    } catch (error) {
+      setPasswordErrors({ form: getErrorMessage(error) });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleRequestEmailChange = async (event: FormEvent) => {
+    event.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    if (!newEmail.trim()) nextErrors.newEmail = 'Enter your new email address.';
+    else if (!/^\S+@\S+\.\S+$/.test(newEmail.trim())) {
+      nextErrors.newEmail = 'Enter a valid email address.';
+    }
+    if (user?.hasPassword && !emailPassword) {
+      nextErrors.password = 'Enter your password to confirm.';
+    }
+    setEmailErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setSavingEmail(true);
+    try {
+      await api.post('/auth/email/change/request', {
+        newEmail: newEmail.trim(),
+        ...(user?.hasPassword ? { password: emailPassword } : {}),
+      });
+      setEmailStep('confirm');
+      setEmailCode('');
+      setEmailErrors({});
+      toast.success(`Verification code sent to ${newEmail.trim()}.`);
+      await loadActivity();
+    } catch (error) {
+      setEmailErrors({ form: getErrorMessage(error) });
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleConfirmEmailChange = async (event: FormEvent) => {
+    event.preventDefault();
+    const nextErrors: Record<string, string> = {};
+    if (!emailCode.trim()) nextErrors.code = 'Enter the verification code.';
+    setEmailErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setSavingEmail(true);
+    try {
+      const result = await api.post<{ user: UserType }>('/auth/email/change/confirm', {
+        newEmail: newEmail.trim(),
+        code: emailCode.trim(),
+      });
+      setUser(result.user);
+      setEmailStep('idle');
+      setNewEmail('');
+      setEmailCode('');
+      setEmailPassword('');
+      toast.success('Email address updated.');
+      await loadActivity();
+    } catch (error) {
+      setEmailErrors({ form: getErrorMessage(error) });
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleUnlinkGoogle = async () => {
+    if (googleWorking) return;
+    setGoogleWorking(true);
+    try {
+      const result = await api.post<{ user: UserType }>('/auth/google/unlink');
+      setUser(result.user);
+      toast.success('Google account unlinked.');
+      await loadActivity();
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setGoogleWorking(false);
+    }
+  };
+
+  const handleRevokeSession = async (session: AuthSessionInfo) => {
+    if (sessionWorking) return;
+    setSessionWorking(session.id);
+    try {
+      await api.delete(`/auth/sessions/${session.id}`);
+      if (session.current) {
+        clear();
+        toast.success('Signed out of this device.');
+        navigate('/login', { replace: true });
+        return;
+      }
+      toast.success('Session revoked.');
+      await loadSessions();
+      await loadActivity();
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSessionWorking(null);
+    }
+  };
+
+  const handleRevokeOthers = async () => {
+    if (sessionWorking) return;
+    setSessionWorking('others');
+    try {
+      const result = await api.delete<{ revoked: number }>('/auth/sessions');
+      toast.success(
+        result.revoked > 0
+          ? `Signed out ${result.revoked} other session${result.revoked === 1 ? '' : 's'}.`
+          : 'No other active sessions.',
+      );
+      await loadSessions();
+      await loadActivity();
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSessionWorking(null);
+    }
+  };
+
+  const otherSessionCount = sessions.filter((session) => !session.current).length;
+
+  return (
+    <SectionCard
+      id="security"
+      icon={ShieldCheck}
+      title="Security & sign-in"
+      description="Manage your password, email address, linked Google account, active sessions and recent sign-in activity."
+    >
+      <div className="space-y-6">
+        {/* Password */}
+        <form onSubmit={handlePasswordSubmit} noValidate className="space-y-3">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-accent" aria-hidden="true" />
+            <p className="text-[13px] font-semibold text-ink">
+              {user?.hasPassword ? 'Change password' : 'Set a password'}
+            </p>
+          </div>
+          {!user?.hasPassword ? (
+            <p className="text-[11.5px] leading-relaxed text-muted">
+              This account currently signs in with Google only. Set a password so you can still
+              sign in without Google or unlink Google later.
+            </p>
+          ) : null}
+          {passwordErrors.form ? (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-3 text-[12.5px] font-medium text-danger"
+            >
+              {passwordErrors.form}
+            </div>
+          ) : null}
+          {user?.hasPassword ? (
+            <Field
+              label="Current password"
+              htmlFor="security-current-password"
+              error={passwordErrors.currentPassword}
+            >
+              <Input
+                id="security-current-password"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                aria-invalid={Boolean(passwordErrors.currentPassword)}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+              />
+            </Field>
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              label="New password"
+              htmlFor="security-new-password"
+              error={passwordErrors.newPassword}
+            >
+              <Input
+                id="security-new-password"
+                type="password"
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+                value={newPassword}
+                aria-invalid={Boolean(passwordErrors.newPassword)}
+                onChange={(event) => setNewPassword(event.target.value)}
+              />
+            </Field>
+            <Field
+              label="Confirm new password"
+              htmlFor="security-confirm-password"
+              error={passwordErrors.confirmPassword}
+            >
+              <Input
+                id="security-confirm-password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                aria-invalid={Boolean(passwordErrors.confirmPassword)}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+              />
+            </Field>
+          </div>
+          <div className="flex justify-end">
+            <Button size="sm" type="submit" loading={savingPassword}>
+              {user?.hasPassword ? 'Update password' : 'Set password'}
+            </Button>
+          </div>
+        </form>
+
+        <div className="border-t border-line pt-5">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+            <Mail className="h-4 w-4 text-accent" aria-hidden="true" />
+            Email address
+          </p>
+          <p className="mt-1 text-[12px] text-muted">
+            Current address: <span className="font-medium text-ink">{user?.email}</span>
+          </p>
+          {emailStep === 'idle' ? (
+            <form onSubmit={handleRequestEmailChange} noValidate className="mt-3 space-y-3">
+              {emailErrors.form ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-3 text-[12.5px] font-medium text-danger"
+                >
+                  {emailErrors.form}
+                </div>
+              ) : null}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label="New email address"
+                  htmlFor="security-new-email"
+                  error={emailErrors.newEmail}
+                >
+                  <Input
+                    id="security-new-email"
+                    type="email"
+                    autoComplete="email"
+                    placeholder="new@example.com"
+                    value={newEmail}
+                    aria-invalid={Boolean(emailErrors.newEmail)}
+                    onChange={(event) => setNewEmail(event.target.value)}
+                  />
+                </Field>
+                {user?.hasPassword ? (
+                  <Field
+                    label="Confirm with password"
+                    htmlFor="security-email-password"
+                    error={emailErrors.password}
+                  >
+                    <Input
+                      id="security-email-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={emailPassword}
+                      aria-invalid={Boolean(emailErrors.password)}
+                      onChange={(event) => setEmailPassword(event.target.value)}
+                    />
+                  </Field>
+                ) : null}
+              </div>
+              <div className="flex justify-end">
+                <Button size="sm" variant="secondary" type="submit" loading={savingEmail}>
+                  Send verification code
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleConfirmEmailChange} noValidate className="mt-3 space-y-3">
+              <p className="text-[12px] text-muted">
+                Enter the code sent to <span className="font-medium text-ink">{newEmail.trim()}</span>.
+              </p>
+              {emailErrors.form ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-3 text-[12.5px] font-medium text-danger"
+                >
+                  {emailErrors.form}
+                </div>
+              ) : null}
+              <Field
+                label="Verification code"
+                htmlFor="security-email-code"
+                error={emailErrors.code}
+              >
+                <Input
+                  id="security-email-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={emailCode}
+                  aria-invalid={Boolean(emailErrors.code)}
+                  onChange={(event) => setEmailCode(event.target.value)}
+                />
+              </Field>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  type="button"
+                  onClick={() => {
+                    setEmailStep('idle');
+                    setEmailCode('');
+                    setEmailErrors({});
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button size="sm" type="submit" loading={savingEmail}>
+                  Confirm new email
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        <div className="border-t border-line pt-5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                <Link2 className="h-4 w-4 text-accent" aria-hidden="true" />
+                Google account
+              </p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+                {user?.hasGoogle
+                  ? 'Google is linked. You can sign in with Google or your email and password.'
+                  : 'Link the Google account with the same email address for one-click sign-in.'}
+              </p>
+            </div>
+            {user?.hasGoogle ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={googleWorking}
+                onClick={() => void handleUnlinkGoogle()}
+                className="shrink-0"
+              >
+                <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                Unlink Google
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => window.location.assign(googleLinkUrl)}
+                className="shrink-0"
+              >
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Link Google
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div className="border-t border-line pt-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+              <Laptop className="h-4 w-4 text-accent" aria-hidden="true" />
+              Active sessions
+            </p>
+            {otherSessionCount > 0 ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={sessionWorking === 'others'}
+                onClick={() => void handleRevokeOthers()}
+              >
+                Sign out others
+              </Button>
+            ) : null}
+          </div>
+          {sessionsLoading ? (
+            <div className="mt-3 space-y-2" aria-hidden="true">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : sessions.length === 0 ? (
+            <p className="mt-3 text-[12px] text-muted">No active sessions found.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {sessions.map((session) => (
+                <li
+                  key={session.id}
+                  className="flex flex-col gap-2 rounded-2xl border border-line bg-surface2/25 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-ink">
+                      <span className="truncate">{formatDevice(session.userAgent)}</span>
+                      {session.current ? <Badge tone="success">This device</Badge> : null}
+                    </p>
+                    <p className="mt-0.5 text-[11.5px] text-muted">
+                      {session.ip ? `${session.ip} · ` : ''}
+                      Last active {new Date(session.lastUsedAt).toLocaleString()}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    loading={sessionWorking === session.id}
+                    onClick={() => void handleRevokeSession(session)}
+                    className="shrink-0 self-start sm:self-auto"
+                  >
+                    {session.current ? 'Sign out' : 'Revoke'}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="border-t border-line pt-5">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+            <History className="h-4 w-4 text-accent" aria-hidden="true" />
+            Recent sign-in activity
+          </p>
+          {eventsLoading ? (
+            <Skeleton className="mt-3 h-16 w-full" />
+          ) : events.length === 0 ? (
+            <p className="mt-2 text-[12px] text-muted">No activity recorded yet.</p>
+          ) : (
+            <ul className="mt-3 space-y-1.5">
+              {events.slice(0, 8).map((event) => (
+                <li key={event.id} className="flex items-center justify-between gap-3 text-[12px]">
+                  <span className={event.success ? 'text-ink' : 'text-danger'}>
+                    {AUDIT_LABELS[event.action] ?? event.action}
+                  </span>
+                  <span className="shrink-0 text-[11.5px] text-muted">
+                    {new Date(event.createdAt).toLocaleString()}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
     </SectionCard>
   );
 }
@@ -627,6 +1208,143 @@ function AppearanceSection() {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Appearance additions: Accent colour, Accessibility, Timezone auto-sync     */
+/* -------------------------------------------------------------------------- */
+
+function AppearanceAdditionsSection() {
+  const settings = useAuthStore((state) => state.settings);
+  const updateSettings = useUpdateSettings();
+  const [saving, setSaving] = useState<keyof Settings | null>(null);
+
+  const savePreference = async (
+    patch: { accentColor?: Settings['accentColor']; timezoneAutoSync?: boolean; accessibility?: Partial<Settings['accessibility']> },
+    successMessage: string,
+  ) => {
+    setSaving(Object.keys(patch)[0] as keyof Settings);
+    try {
+      await updateSettings.mutateAsync(patch);
+      toast.success(successMessage);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const busy = saving !== null;
+
+  return (
+    <SectionCard
+      id="appearance-additions"
+      icon={Palette}
+      title="Accent, accessibility & timezone"
+      description="Choose your accent colour, configure accessibility options and enable automatic timezone detection."
+    >
+      <div className="space-y-6">
+        <div>
+          <p className="label">Accent colour</p>
+          <div className="grid gap-2 sm:grid-cols-4">
+            {ACCENT_COLOR_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={settings?.accentColor === option.id}
+                disabled={busy}
+                onClick={() => {
+                  if (settings?.accentColor === option.id) return;
+                  void savePreference({ accentColor: option.id }, 'Accent colour updated.');
+                }}
+                className={cn(
+                  'relative rounded-xl border p-2 transition-all duration-200 disabled:cursor-wait',
+                  settings?.accentColor === option.id
+                    ? 'border-accent/60 bg-accent/[0.07] shadow-soft'
+                    : 'border-line bg-surface2/25 hover:border-line-strong hover:bg-surface2/50',
+                )}
+              >
+                <span
+                  className="h-8 w-full rounded-lg"
+                  style={{ backgroundColor: option.swatch }}
+                  aria-hidden="true"
+                />
+                {settings?.accentColor === option.id && (
+                  <Check className="absolute top-1 right-1 h-4 w-4 text-white stroke-2" aria-hidden="true" />
+                )}
+                <span className="mt-1.5 block text-center text-[11.5px] font-medium text-ink">{option.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <p className="label">Timezone auto-sync</p>
+            <Switch
+              checked={settings?.timezoneAutoSync ?? true}
+              onCheckedChange={(checked) => {
+                if (checked === settings?.timezoneAutoSync) return;
+                void savePreference({ timezoneAutoSync: checked }, 'Timezone auto-sync updated.');
+              }}
+              label="Automatically detect and update my timezone"
+              description="When enabled, DAYLINE will update your timezone when your browser's timezone changes."
+              disabled={busy}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div>
+            <p className="label">Reduced motion</p>
+            <Switch
+              checked={settings?.accessibility?.reducedMotion ?? false}
+              onCheckedChange={(checked) => {
+                if (checked === settings?.accessibility?.reducedMotion) return;
+                void savePreference({ accessibility: { ...settings?.accessibility, reducedMotion: checked } }, 'Accessibility updated.');
+              }}
+              label="Reduce motion"
+              description="Minimizes animations and transitions for users sensitive to motion."
+              disabled={busy}
+            />
+          </div>
+          <div>
+            <p className="label">High contrast</p>
+            <Switch
+              checked={settings?.accessibility?.highContrast ?? false}
+              onCheckedChange={(checked) => {
+                if (checked === settings?.accessibility?.highContrast) return;
+                void savePreference({ accessibility: { ...settings?.accessibility, highContrast: checked } }, 'Accessibility updated.');
+              }}
+              label="High contrast"
+              description="Increases colour contrast for better visibility."
+              disabled={busy}
+            />
+          </div>
+          <div>
+            <p className="label">Text size</p>
+            <Select
+              value={settings?.accessibility?.fontScale ?? 'md'}
+              onChange={(e) => {
+                const next = e.target.value as FontScale;
+                if (next === settings?.accessibility?.fontScale) return;
+                void savePreference({ accessibility: { ...settings?.accessibility, fontScale: next } }, 'Accessibility updated.');
+              }}
+              disabled={busy}
+              className="w-full"
+            >
+              {FONT_SCALE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+      </div>
+    </SectionCard>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /* Focus defaults                                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -636,6 +1354,9 @@ interface FocusFormState {
   longBreakMinutes: string;
   longBreakInterval: string;
   dailyFocusGoalMinutes: string;
+  weeklyFocusGoalMinutes: string;
+  autoStartBreaks: boolean;
+  idleDetection: boolean;
 }
 
 const FOCUS_DEFAULTS: FocusFormState = {
@@ -644,6 +1365,9 @@ const FOCUS_DEFAULTS: FocusFormState = {
   longBreakMinutes: '15',
   longBreakInterval: '4',
   dailyFocusGoalMinutes: '120',
+  weeklyFocusGoalMinutes: '600',
+  autoStartBreaks: false,
+  idleDetection: true,
 };
 
 function focusFormFromSettings(settings: Settings | null): FocusFormState {
@@ -654,13 +1378,16 @@ function focusFormFromSettings(settings: Settings | null): FocusFormState {
     longBreakMinutes: String(settings.focus.longBreakMinutes),
     longBreakInterval: String(settings.focus.longBreakInterval),
     dailyFocusGoalMinutes: String(settings.dailyFocusGoalMinutes),
+    weeklyFocusGoalMinutes: String(settings.weeklyFocusGoalMinutes),
+    autoStartBreaks: Boolean(settings.focus.autoStartBreaks),
+    idleDetection: settings.focus.idleDetection !== false,
   };
 }
 
 function validateFocusForm(form: FocusFormState): Record<string, string> {
   const errors: Record<string, string> = {};
   const check = (
-    key: keyof FocusFormState,
+    key: 'focusMinutes' | 'shortBreakMinutes' | 'longBreakMinutes' | 'longBreakInterval' | 'dailyFocusGoalMinutes' | 'weeklyFocusGoalMinutes',
     min: number,
     max: number,
     lowMessage: string,
@@ -688,6 +1415,13 @@ function validateFocusForm(form: FocusFormState): Record<string, string> {
     'Set a goal of at least 15 minutes.',
     'Keep the goal at 720 minutes (12 hours) or less.',
   );
+  check(
+    'weeklyFocusGoalMinutes',
+    60,
+    5040,
+    'Set a weekly goal of at least 60 minutes.',
+    'Keep the weekly goal at 5040 minutes (84 hours) or less.',
+  );
   return errors;
 }
 
@@ -702,7 +1436,7 @@ function FocusPreferencesSection() {
     (key) => form[key] !== saved[key],
   );
 
-  const setField = (key: keyof FocusFormState, value: string) => {
+  const setField = <K extends keyof FocusFormState>(key: K, value: FocusFormState[K]) => {
     setForm((previous) => ({ ...previous, [key]: value }));
     setErrors((previous) => {
       if (!(key in previous)) return previous;
@@ -723,11 +1457,14 @@ function FocusPreferencesSection() {
       shortBreakMinutes: Number(form.shortBreakMinutes),
       longBreakMinutes: Number(form.longBreakMinutes),
       longBreakInterval: Number(form.longBreakInterval),
+      autoStartBreaks: form.autoStartBreaks,
+      idleDetection: form.idleDetection,
     };
     try {
       await updateSettings.mutateAsync({
         focus,
         dailyFocusGoalMinutes: Number(form.dailyFocusGoalMinutes),
+        weeklyFocusGoalMinutes: Number(form.weeklyFocusGoalMinutes),
       });
       toast.success('Focus preferences saved.');
     } catch (error) {
@@ -735,7 +1472,12 @@ function FocusPreferencesSection() {
     }
   };
 
-  const numberInput = (key: keyof FocusFormState, id: string, label: string, hint: string) => (
+  const numberInput = (
+    key: 'focusMinutes' | 'shortBreakMinutes' | 'longBreakMinutes' | 'longBreakInterval' | 'dailyFocusGoalMinutes' | 'weeklyFocusGoalMinutes',
+    id: string,
+    label: string,
+    hint: string,
+  ) => (
     <Field label={label} htmlFor={id} error={errors[key]} hint={hint}>
       <Input
         id={id}
@@ -754,7 +1496,7 @@ function FocusPreferencesSection() {
       id="focus-defaults"
       icon={Timer}
       title="Focus defaults"
-      description="Starting durations for the Focus Room and the daily goal used by productivity scores, streaks and analytics."
+      description="Starting durations for the Focus Room plus your daily and weekly goals, break automation and idle detection."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -791,6 +1533,51 @@ function FocusPreferencesSection() {
                 {formatMinutes(minutes)}
               </button>
             ))}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-line bg-surface2/30 p-4">
+          {numberInput(
+            'weeklyFocusGoalMinutes',
+            'settings-weekly-focus-goal',
+            'Weekly focus goal (minutes)',
+            '60–5040 minutes. Powers the weekly progress bar on the Focus Room.',
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[300, 600, 900, 1200, 1800].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                onClick={() => setField('weeklyFocusGoalMinutes', String(minutes))}
+                className={cn(
+                  'rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors',
+                  form.weeklyFocusGoalMinutes === String(minutes)
+                    ? 'border-accent/50 bg-accent/10 text-accent'
+                    : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink',
+                )}
+              >
+                {formatMinutes(minutes)} / week
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-2.5">
+          <div className="rounded-2xl border border-line bg-surface2/30 px-4 py-3.5">
+            <Switch
+              id="settings-auto-start-breaks"
+              checked={form.autoStartBreaks}
+              onCheckedChange={(checked) => setField('autoStartBreaks', checked)}
+              label="Auto-start breaks"
+              description="When a focus block completes, start the suggested short or long break automatically."
+            />
+          </div>
+          <div className="rounded-2xl border border-line bg-surface2/30 px-4 py-3.5">
+            <Switch
+              id="settings-idle-detection"
+              checked={form.idleDetection}
+              onCheckedChange={(checked) => setField('idleDetection', checked)}
+              label="Idle detection"
+              description="Pause a running focus timer after 5 minutes with no keyboard or pointer activity while the tab stays visible."
+            />
           </div>
         </div>
 
@@ -1298,6 +2085,30 @@ function DataSection() {
         <Download className="h-4 w-4" aria-hidden="true" />
         {exporting ? 'Preparing export…' : 'Export data as JSON'}
       </Button>
+      <Button
+        className="mt-2 w-full"
+        variant="ghost"
+        onClick={async () => {
+          try {
+            const blob = await downloadFullDataExport();
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = 'dayline-data-export.json';
+            anchor.style.display = 'none';
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            toast.success('Full data export downloaded.');
+          } catch (error) {
+            toast.error(`Export failed: ${getErrorMessage(error)}`);
+          }
+        }}
+      >
+        <Database className="h-4 w-4" aria-hidden="true" />
+        Full server-side export (JSON)
+      </Button>
       <p className="mt-2 text-center text-[11px] text-muted/80">
         Processed on demand from your account data — nothing is emailed or stored elsewhere.
       </p>
@@ -1333,7 +2144,13 @@ function AccountSection() {
   const openDelete = () => {
     setPassword('');
     setPasswordError(undefined);
-    setPasswordOpen(true);
+    // Google-only accounts have no password; the authenticated session is the
+    // confirmation, so they skip straight to the final confirmation dialog.
+    if (user?.hasPassword) {
+      setPasswordOpen(true);
+    } else {
+      setConfirmOpen(true);
+    }
   };
 
   const handlePasswordSubmit = (event?: FormEvent) => {
@@ -1348,10 +2165,14 @@ function AccountSection() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!password || deleting) return;
+    if (deleting) return;
+    if (user?.hasPassword && !password) {
+      setPasswordError('Enter your password to continue.');
+      return;
+    }
     setDeleting(true);
     try {
-      await api.delete('/auth/me', { password });
+      await api.delete('/auth/me', user?.hasPassword ? { password } : undefined);
       setConfirmOpen(false);
       setPassword('');
       toast.success('Your account and all of its data have been deleted.');
@@ -1360,10 +2181,12 @@ function AccountSection() {
     } catch (error) {
       setConfirmOpen(false);
       const message = getErrorMessage(error);
-      setPasswordError(message);
-      setPasswordOpen(true);
       toast.error(message);
-      window.setTimeout(() => passwordInputRef.current?.focus(), 80);
+      if (user?.hasPassword) {
+        setPasswordError(message);
+        setPasswordOpen(true);
+        window.setTimeout(() => passwordInputRef.current?.focus(), 80);
+      }
     } finally {
       setDeleting(false);
     }
@@ -1581,7 +2404,9 @@ export default function SettingsPage() {
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-5">
           <ProfileSection />
+          <SecuritySection />
           <AppearanceSection />
+          <AppearanceAdditionsSection />
           <FocusPreferencesSection />
           <NotificationsSection />
         </div>

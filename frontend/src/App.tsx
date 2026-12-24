@@ -7,12 +7,16 @@ import { AppShell } from './components/layout/AppShell';
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
 const OverviewPage = lazy(() => import('./pages/OverviewPage'));
 const TasksPage = lazy(() => import('./pages/TasksPage'));
+const HabitsPage = lazy(() => import('./pages/HabitsPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
 const FocusPage = lazy(() => import('./pages/FocusPage'));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const WeeklyReviewPage = lazy(() => import('./pages/WeeklyReviewPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 export default function App() {
@@ -34,9 +38,11 @@ export default function App() {
           >
             <Route index element={<OverviewPage />} />
             <Route path="tasks" element={<TasksPage />} />
+            <Route path="habits" element={<HabitsPage />} />
             <Route path="calendar" element={<CalendarPage />} />
             <Route path="focus" element={<FocusPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
+            <Route path="review" element={<WeeklyReviewPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="overview" element={<Navigate to="/" replace />} />
           </Route>
@@ -74,6 +80,24 @@ export default function App() {
             element={
               <RequireGuest>
                 <RegisterPage />
+              </RequireGuest>
+            }
+          />
+
+          <Route
+            path="/forgot-password"
+            element={
+              <RequireGuest>
+                <ForgotPasswordPage />
+              </RequireGuest>
+            }
+          />
+
+          <Route
+            path="/verify-email"
+            element={
+              <RequireGuest>
+                <VerifyEmailPage />
               </RequireGuest>
             }
           />

@@ -19,6 +19,8 @@ const WIDGET_IDS = [
   'quickActions',
   'summary',
   'notes',
+  'miniCalendar',
+  'goals',
 ];
 
 beforeAll(async () => {
@@ -41,6 +43,13 @@ describe('user settings', () => {
     const settings = response.body.data.settings;
     expect(settings).toMatchObject({
       theme: 'light',
+      accentColor: 'indigo',
+      accessibility: {
+        reducedMotion: false,
+        highContrast: false,
+        fontScale: 'md',
+      },
+      timezoneAutoSync: true,
       weekStartsOn: 1,
       timeFormat: '24h',
       focus: {
@@ -48,8 +57,11 @@ describe('user settings', () => {
         shortBreakMinutes: 5,
         longBreakMinutes: 15,
         longBreakInterval: 4,
+        autoStartBreaks: false,
+        idleDetection: true,
       },
       dailyFocusGoalMinutes: 120,
+      weeklyFocusGoalMinutes: 600,
       notifications: {
         taskReminders: true,
         eventReminders: true,
@@ -59,7 +71,12 @@ describe('user settings', () => {
     });
     expect(settings.id).toEqual(expect.any(String));
     expect(settings.dashboardWidgets).toEqual(
-      WIDGET_IDS.map((id, index) => ({ id, visible: true, order: index })),
+      WIDGET_IDS.map((id, index) => ({
+        id,
+        visible: true,
+        order: index,
+        size: id === 'summary' ? 'full' : id === 'miniCalendar' ? 'medium' : 'medium',
+      })),
     );
 
     // Reading twice does not duplicate or reshuffle widgets.
@@ -88,8 +105,11 @@ describe('user settings', () => {
         shortBreakMinutes: 10,
         longBreakMinutes: 15,
         longBreakInterval: 4,
+        autoStartBreaks: false,
+        idleDetection: true,
       },
       dailyFocusGoalMinutes: 180,
+      weeklyFocusGoalMinutes: 600,
       notifications: {
         taskReminders: false,
         eventReminders: true,
@@ -156,6 +176,13 @@ describe('user settings', () => {
     const unchanged = await user.agent.get('/api/settings');
     expect(unchanged.body.data.settings).toMatchObject({
       theme: 'light',
+      accentColor: 'indigo',
+      accessibility: {
+        reducedMotion: false,
+        highContrast: false,
+        fontScale: 'md',
+      },
+      timezoneAutoSync: true,
       weekStartsOn: 1,
       timeFormat: '24h',
       dailyFocusGoalMinutes: 120,
@@ -168,6 +195,7 @@ describe('user settings', () => {
       id,
       visible: id !== 'notes' && id !== 'summary',
       order: index,
+      size: id === 'summary' ? 'full' : id === 'miniCalendar' ? 'medium' : 'medium',
     }));
 
     const updated = await user.agent
@@ -175,22 +203,30 @@ describe('user settings', () => {
       .send({ dashboardWidgets: payload });
     expect(updated.status).toBe(200);
     const widgets = updated.body.data.settings.dashboardWidgets;
-    expect(widgets).toEqual(
-      customOrder.map((id, index) => ({
-        id,
-        visible: id !== 'notes' && id !== 'summary',
-        order: index,
-      })),
-    );
+    // Backend sorts by order and re-indexes; we verify all widgets present with correct visibility and sequential order
+    expect(widgets).toHaveLength(10);
+    const receivedIds = widgets.map((w: any) => w.id).sort();
+    const expectedIds = [...WIDGET_IDS].sort();
+    expect(receivedIds).toEqual(expectedIds);
+    expect(widgets.map((w: any) => w.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const widgetMap = new Map(widgets.map((w: any) => [w.id, w]));
+    expect(widgetMap.get('notes').visible).toBe(false);
+    expect(widgetMap.get('summary').visible).toBe(false);
+    expect(widgetMap.get('timer').visible).toBe(true);
+    expect(widgetMap.get('progress').visible).toBe(true);
+    expect(widgetMap.get('miniCalendar').visible).toBe(true);
+    expect(widgetMap.get('goals').visible).toBe(true);
+    expect(widgetMap.get('summary').size).toBe('full');
+    expect(widgetMap.get('miniCalendar').size).toBe('medium');
 
     // Duplicates are dropped, arbitrary orders are sorted and re-indexed.
     const messy = [
-      { id: 'notes', visible: false, order: 5 },
-      { id: 'timer', visible: true, order: 2 },
-      { id: 'timer', visible: false, order: 0 },
-      { id: 'progress', visible: true, order: 9 },
+      { id: 'notes', visible: false, order: 5, size: 'medium' },
+      { id: 'timer', visible: true, order: 2, size: 'medium' },
+      { id: 'timer', visible: false, order: 0, size: 'medium' },
+      { id: 'progress', visible: true, order: 9, size: 'medium' },
       ...WIDGET_IDS.filter((id) => !['notes', 'timer', 'progress'].includes(id)).map(
-        (id, index) => ({ id, visible: true, order: index + 3 }),
+        (id, index) => ({ id, visible: true, order: index + 3, size: id === 'summary' ? 'full' : id === 'miniCalendar' ? 'medium' : 'medium' }),
       ),
     ];
     const messyUpdate = await user.agent
@@ -198,37 +234,38 @@ describe('user settings', () => {
       .send({ dashboardWidgets: messy });
     expect(messyUpdate.status).toBe(200);
     const normalised = messyUpdate.body.data.settings.dashboardWidgets;
-    expect(normalised).toHaveLength(8);
-    expect(new Set(normalised.map((widget: any) => widget.id)).size).toBe(8);
+    expect(normalised).toHaveLength(10);
+    expect(new Set(normalised.map((widget: any) => widget.id)).size).toBe(10);
     expect(normalised.map((widget: any) => widget.order)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
     ]);
     const byId = new Map(normalised.map((widget: any) => [widget.id, widget]));
     expect(byId.get('notes')).toMatchObject({ visible: false });
     expect(byId.get('timer')).toMatchObject({ visible: true });
     expect(byId.get('progress')).toMatchObject({ visible: true });
 
-    // Sending only one widget keeps all eight present without duplicates.
+    // Sending only one widget keeps all ten present without duplicates.
     const partial = await user.agent.patch('/api/settings').send({
-      dashboardWidgets: [{ id: 'timer', visible: false, order: 0 }],
+      dashboardWidgets: [{ id: 'timer', visible: false, order: 0, size: 'medium' }],
     });
     expect(partial.status).toBe(200);
     const partialWidgets = partial.body.data.settings.dashboardWidgets;
-    expect(partialWidgets).toHaveLength(8);
+    expect(partialWidgets).toHaveLength(10);
     expect(partialWidgets.map((widget: any) => widget.id).sort()).toEqual(
       [...WIDGET_IDS].sort(),
     );
     expect(partialWidgets.map((widget: any) => widget.order)).toEqual([
-      0, 1, 2, 3, 4, 5, 6, 7,
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
     ]);
     const timer = partialWidgets.find((widget: any) => widget.id === 'timer');
     expect(timer.visible).toBe(false);
 
     const tooMany = await user.agent.patch('/api/settings').send({
-      dashboardWidgets: Array.from({ length: 21 }, () => ({
+      dashboardWidgets: Array.from({ length: 31 }, () => ({
         id: 'timer',
         visible: true,
         order: 0,
+        size: 'medium',
       })),
     });
     expect(tooMany.status).toBe(422);

@@ -25,6 +25,10 @@ export const focusHistoryQuerySchema = pageQuerySchema.extend({
   to: dateSchema.optional(),
 });
 
+export const focusNoteSchema = z.object({
+  note: z.string().trim().max(1000),
+});
+
 export const focusStatsQuerySchema = z.object({
   today: dateSchema,
 });

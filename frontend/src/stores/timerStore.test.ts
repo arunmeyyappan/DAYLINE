@@ -41,6 +41,7 @@ import toast from 'react-hot-toast';
 import { api, ApiError } from '../lib/api';
 import { ambience } from '../lib/audio';
 import { queryClient } from '../lib/queryClient';
+import { useAuthStore } from './authStore';
 import { getRemainingSeconds, useTimerStore } from './timerStore';
 
 const mockedApi = vi.mocked(api) as unknown as {
@@ -63,6 +64,7 @@ const INITIAL_STATE = {
   sessionId: null,
   taskId: null,
   startedAt: null,
+  note: '',
   busy: false,
   completing: false,
   lastCompleted: null,
@@ -120,6 +122,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
   useTimerStore.setState({ ...INITIAL_STATE });
+  useAuthStore.setState({ settings: null });
 });
 
 afterEach(() => {
@@ -194,6 +197,13 @@ describe('configuration while idle', () => {
     useTimerStore.setState({ status: 'paused' });
     useTimerStore.getState().setTaskId('task-2');
     expect(useTimerStore.getState().taskId).toBe('task-1');
+  });
+
+  it('keeps a live session note capped at 1000 characters', () => {
+    useTimerStore.getState().setNote('Drafting the launch plan');
+    expect(useTimerStore.getState().note).toBe('Drafting the launch plan');
+    useTimerStore.getState().setNote('x'.repeat(1200));
+    expect(useTimerStore.getState().note).toHaveLength(1000);
   });
 });
 
@@ -397,6 +407,111 @@ describe('completion lifecycle', () => {
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['focus'] });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['analytics'] });
     expect(mockedToast.success).toHaveBeenCalledWith('Focus session complete — nicely done.');
+  });
+
+  it('auto-starts a long break after a focus block when enabled', async () => {
+    useAuthStore.setState({
+      settings: {
+        id: 'settings-1',
+        theme: 'light',
+        accentColor: 'indigo',
+        accessibility: {
+          reducedMotion: false,
+          highContrast: false,
+          fontScale: 'md',
+        },
+        timezoneAutoSync: true,
+        weekStartsOn: 1,
+        timeFormat: '24h',
+        focus: {
+          focusMinutes: 25,
+          shortBreakMinutes: 5,
+          longBreakMinutes: 15,
+          longBreakInterval: 4,
+          autoStartBreaks: true,
+          idleDetection: true,
+        },
+        dailyFocusGoalMinutes: 120,
+        weeklyFocusGoalMinutes: 600,
+        notifications: {
+          taskReminders: true,
+          eventReminders: true,
+          focusReminders: true,
+          browserNotifications: false,
+        },
+        dashboardWidgets: [],
+        onboardingCompleted: true,
+      },
+    });
+    useTimerStore.setState({
+      status: 'running',
+      mode: 'focus',
+      durationSec: 1500,
+      sessionId: 'session-1',
+      endsAt: Date.now() - 500,
+    });
+    mockedApi.post
+      .mockResolvedValueOnce({
+        session: makeSession({ status: 'completed', durationMinutes: 25 }),
+        alreadyCompleted: false,
+      })
+      .mockResolvedValueOnce({
+        active: makeActive(
+          { id: 'break-1', type: 'long_break', plannedMinutes: 15 },
+          { endsAt: new Date(Date.now() + 15 * 60_000).toISOString(), remainingSeconds: 900 },
+        ),
+      });
+    mockedApi.get.mockResolvedValueOnce({
+      todayMinutes: 100,
+      todaySessions: 4,
+      todayGoalPercent: 83,
+      weekStart: '2026-12-14',
+      weekMinutes: 400,
+      weekSessions: 16,
+      weekGoalMinutes: 600,
+      weekGoalPercent: 67,
+      currentStreak: 3,
+      bestStreak: 5,
+      goalMinutes: 120,
+      goalPercent: 83,
+    });
+
+    await useTimerStore.getState().tick();
+    for (let index = 0; index < 6; index += 1) await Promise.resolve();
+
+    expect(mockedApi.get).toHaveBeenCalledWith('/focus/stats', {
+      today: expect.any(String),
+    });
+    expect(mockedApi.post).toHaveBeenLastCalledWith('/focus/sessions', {
+      type: 'long_break',
+      plannedMinutes: 15,
+      taskId: undefined,
+    });
+    const state = useTimerStore.getState();
+    expect(state.mode).toBe('long_break');
+    expect(state.status).toBe('running');
+    expect(state.sessionId).toBe('break-1');
+  });
+
+  it('does not auto-start a break when the setting is off', async () => {
+    useTimerStore.setState({
+      status: 'running',
+      mode: 'focus',
+      durationSec: 1500,
+      sessionId: 'session-1',
+      endsAt: Date.now() - 500,
+    });
+    mockedApi.post.mockResolvedValueOnce({
+      session: makeSession({ status: 'completed', durationMinutes: 25 }),
+      alreadyCompleted: false,
+    });
+
+    await useTimerStore.getState().tick();
+    for (let index = 0; index < 6; index += 1) await Promise.resolve();
+
+    expect(mockedApi.post).toHaveBeenCalledTimes(1);
+    expect(useTimerStore.getState().status).toBe('idle');
+    expect(useTimerStore.getState().mode).toBe('focus');
   });
 
   it('marks an already-completed session as recovered without duplicating records', async () => {

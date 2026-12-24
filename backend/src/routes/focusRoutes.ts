@@ -6,6 +6,7 @@ import {
   history,
   pause,
   resume,
+  saveNote,
   start,
   stats,
 } from '../controllers/focusController';
@@ -14,6 +15,7 @@ import { validate } from '../middleware/validate';
 import {
   focusHistoryQuerySchema,
   focusIdParamsSchema,
+  focusNoteSchema,
   focusStatsQuerySchema,
   startFocusSchema,
 } from '../validators/focusValidators';
@@ -44,6 +46,11 @@ router.post(
   '/sessions/:id/cancel',
   validate({ params: focusIdParamsSchema }),
   cancel,
+);
+router.patch(
+  '/sessions/:id/note',
+  validate({ params: focusIdParamsSchema, body: focusNoteSchema }),
+  saveNote,
 );
 
 export default router;

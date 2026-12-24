@@ -68,6 +68,11 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState('');
   const [cooldown, setCooldown] = useState(0);
+  const [otpConfig, setOtpConfig] = useState<{
+    length: number;
+    expiresInMinutes: number;
+    resendCooldownSeconds: number;
+  }>({ length: 6, expiresInMinutes: 10, resendCooldownSeconds: 60 });
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -78,6 +83,16 @@ export default function RegisterPage() {
     const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
     return () => clearTimeout(timer);
   }, [cooldown]);
+
+  // Read the OTP policy (length, expiry, resend cooldown) from the server so
+  // the UI stays in sync with the backend configuration instead of hardcoding it.
+  useEffect(() => {
+    api.get<{
+      otp: { length: number; expiresInMinutes: number; resendCooldownSeconds: number };
+    }>('/auth/config').then(({ otp }) => setOtpConfig(otp)).catch(() => {
+      // Keep the sensible defaults if the config endpoint is unreachable.
+    });
+  }, []);
 
   const handleRegister = async (event: FormEvent) => {
     event.preventDefault();
@@ -99,9 +114,9 @@ export default function RegisterPage() {
         timezone: detectTimezone(),
       });
       setCode('');
-      setCooldown(60);
+      setCooldown(otpConfig.resendCooldownSeconds);
       setStep('otp');
-      toast.success(`We sent a 6-digit code to ${email.trim()}.`);
+      toast.success(`We sent a ${otpConfig.length}-digit code to ${email.trim()}.`);
     } catch (error) {
       const mapped: Errors = {};
       for (const field of getFieldErrors(error)) {
@@ -120,7 +135,9 @@ export default function RegisterPage() {
     event.preventDefault();
     const nextErrors: Errors = {};
     if (!code.trim()) nextErrors.code = 'Enter the verification code.';
-    else if (!/^\d{6}$/.test(code.trim())) nextErrors.code = 'Enter a valid 6-digit code.';
+    else if (!new RegExp(`^\\d{${otpConfig.length}}$`).test(code.trim())) {
+      nextErrors.code = `Enter a valid ${otpConfig.length}-digit code.`;
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -155,7 +172,7 @@ export default function RegisterPage() {
         email: email.trim(),
         purpose: 'register',
       });
-      setCooldown(60);
+      setCooldown(otpConfig.resendCooldownSeconds);
       toast.success('A new code has been sent.');
     } catch (error) {
       setErrors({ form: getErrorMessage(error) });
@@ -179,7 +196,7 @@ export default function RegisterPage() {
       subtitle={
         step === 'form'
           ? 'One account for your tasks, calendar, focus sessions and insights. It takes less than a minute.'
-          : `We sent a 6-digit verification code to ${email.trim()}. Enter it below to activate your account.`
+          : `We sent a ${otpConfig.length}-digit verification code to ${email.trim()}. Enter it below to activate your account.`
       }
       footer={
         <>
@@ -353,13 +370,17 @@ export default function RegisterPage() {
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="000000"
+                  maxLength={otpConfig.length}
+                  placeholder={'0'.repeat(otpConfig.length)}
                   className="text-center text-lg tracking-[0.4em]"
                   value={code}
                   aria-invalid={Boolean(errors.code)}
                   onChange={(event) => {
-                    setCode(event.target.value.replace(/\D/g, '').slice(0, 6));
+                    setCode(
+                      event.target.value
+                        .replace(/\D/g, '')
+                        .slice(0, otpConfig.length),
+                    );
                     if (errors.code) setErrors((prev) => ({ ...prev, code: undefined }));
                   }}
                 />
@@ -390,7 +411,8 @@ export default function RegisterPage() {
               </div>
 
               <p className="text-center text-[11.5px] leading-relaxed text-muted/80">
-                Check your spam folder if you don't see the email. The code expires in 10 minutes.
+                Check your spam folder if you don't see the email. The code expires in{' '}
+                {otpConfig.expiresInMinutes} minutes.
               </p>
             </>
           )}

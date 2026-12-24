@@ -53,7 +53,10 @@ export const dashboardWidgetSchema = z.object({
     'quickActions',
     'summary',
     'notes',
+    'miniCalendar',
+    'goals',
   ] as const),
   visible: z.boolean(),
   order: z.number().int().min(0).max(50),
+  size: z.enum(['small', 'medium', 'large', 'full']).optional(),
 });
