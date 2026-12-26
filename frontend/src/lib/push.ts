@@ -1,4 +1,4 @@
-const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '';
+import { getVapidPublicKey, subscribePush, unsubscribePush } from './api';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -36,16 +36,37 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   return Notification.requestPermission();
 }
 
+/**
+ * Resolves the VAPID public key from the signed-in API at runtime so the key
+ * stays in sync with the server's persistent key pair (instead of being baked
+ * into the bundle at build time).
+ */
+async function resolveVapidPublicKey(): Promise<string> {
+  try {
+    const key = await getVapidPublicKey();
+    if (key) return key;
+  } catch (error) {
+    console.warn('[push] Could not fetch VAPID public key from API:', error);
+  }
+  return ((import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? '').trim();
+}
+
 export async function subscribeToPush(
   registration: ServiceWorkerRegistration,
 ): Promise<PushSubscription | null> {
-  if (!VAPID_PUBLIC_KEY) {
+  if (!(await isPushSupported())) {
+    console.warn('[push] Web Push is not supported in this browser');
+    return null;
+  }
+
+  const vapidPublicKey = await resolveVapidPublicKey();
+  if (!vapidPublicKey) {
     console.warn('[push] VAPID public key not configured');
     return null;
   }
 
   try {
-    const key = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+    const key = urlBase64ToUint8Array(vapidPublicKey);
     const subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: key.buffer as ArrayBuffer,
@@ -79,10 +100,12 @@ export function pushSubscriptionToPlainObject(subscription: PushSubscription): {
   endpoint: string;
   keys: { p256dh: string; auth: string };
 } {
-  const keys = subscription.getKey ? {
-    p256dh: subscription.getKey('p256dh'),
-    auth: subscription.getKey('auth'),
-  } : { p256dh: null, auth: null };
+  const keys = subscription.getKey
+    ? {
+        p256dh: subscription.getKey('p256dh'),
+        auth: subscription.getKey('auth'),
+      }
+    : { p256dh: null, auth: null };
 
   return {
     endpoint: subscription.endpoint,
@@ -99,33 +122,58 @@ export async function getExistingSubscription(
   return registration.pushManager.getSubscription();
 }
 
-export async function initPushNotifications(): Promise<{
-  registration: ServiceWorkerRegistration | null;
-  subscription: PushSubscription | null;
-  permission: NotificationPermission;
-}> {
-  const supported = await isPushSupported();
-  if (!supported) {
-    return { registration: null, subscription: null, permission: 'denied' };
-  }
-
-  const permission = await requestNotificationPermission();
-  if (permission !== 'granted') {
-    console.log('[push] Notification permission not granted');
-    return { registration: null, subscription: null, permission };
-  }
+/**
+ * Creates (or reuses) the browser push subscription and registers it with the
+ * API for the signed-in user. Called only from an explicit user action
+ * (enabling browser notifications in Settings).
+ */
+export async function ensurePushSubscription(): Promise<PushSubscription | null> {
+  if (!(await isPushSupported())) return null;
 
   const registration = await registerServiceWorker();
-  if (!registration) {
-    return { registration: null, subscription: null, permission };
+  if (!registration) return null;
+
+  try {
+    await navigator.serviceWorker.ready;
+  } catch {
+    // The registration still works without waiting for activation.
   }
 
-  const existingSubscription = await getExistingSubscription(registration);
-  if (existingSubscription) {
-    console.log('[push] Existing push subscription found');
-    return { registration, subscription: existingSubscription, permission };
+  let subscription = await getExistingSubscription(registration);
+  if (!subscription) {
+    subscription = await subscribeToPush(registration);
   }
+  if (!subscription) return null;
 
-  const subscription = await subscribeToPush(registration);
-  return { registration, subscription, permission };
+  try {
+    await subscribePush(pushSubscriptionToPlainObject(subscription));
+  } catch (error) {
+    console.error('[push] Failed to save push subscription on the server:', error);
+  }
+  return subscription;
+}
+
+/**
+ * Removes the browser push subscription and deletes it from the API. Called
+ * when the user disables browser notifications in Settings.
+ */
+export async function removePushSubscription(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    if (!registration) return;
+    const subscription = await getExistingSubscription(registration);
+    if (!subscription) return;
+
+    try {
+      await unsubscribePush(subscription.endpoint);
+    } catch (error) {
+      console.warn('[push] Failed to remove push subscription from the server:', error);
+    }
+    await subscription.unsubscribe();
+    console.log('[push] Push subscription removed');
+  } catch (error) {
+    console.error('[push] Push unsubscription failed:', error);
+  }
 }

@@ -82,6 +82,24 @@ describe('calendar events', () => {
     });
     expect(event.id).toEqual(expect.any(String));
 
+    const fetched = await user.agent.get(`/api/events/${event.id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.data.event).toMatchObject({
+      id: event.id,
+      title: 'Team sync',
+      date: today,
+    });
+
+    const otherUser = await registerTestUser({ timezone: 'UTC' });
+    const otherFetch = await otherUser.agent.get(`/api/events/${event.id}`);
+    expect(otherFetch.status).toBe(404);
+
+    const malformedFetch = await user.agent.get('/api/events/not-an-id');
+    expect(malformedFetch.status).toBe(422);
+
+    const missingFetch = await user.agent.get('/api/events/000000000000000000000000');
+    expect(missingFetch.status).toBe(404);
+
     const detailed = await user.agent.post('/api/events').send({
       title: 'Deep work block',
       date: today,

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   create,
   exportIcs,
+  getOne,
   importIcs,
   list,
   remove,
@@ -22,6 +23,7 @@ router.use(requireAuth);
 
 router.get('/', validate({ query: eventRangeQuerySchema }), list);
 router.get('/export.ics', exportIcs);
+router.get('/:id', validate({ params: eventIdParamsSchema }), getOne);
 router.post('/', validate({ body: createEventSchema }), create);
 router.post('/import', validate({ body: importEventsSchema }), importIcs);
 router.patch(

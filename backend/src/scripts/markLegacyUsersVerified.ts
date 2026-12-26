@@ -16,7 +16,7 @@ export async function markLegacyUsersVerified(): Promise<number> {
 
 if (require.main === module) {
   void (async () => {
-    const { connectDatabase, disconnectDatabase } = await import('../config/database');
+    const { connectDatabase, disconnectDatabase } = await import('../config/database.js');
     await connectDatabase();
     const updated = await markLegacyUsersVerified();
     // eslint-disable-next-line no-console

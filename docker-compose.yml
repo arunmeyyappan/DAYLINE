@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   mongodb:
     image: mongo:7
@@ -18,40 +16,24 @@ services:
 
   api:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: dayline-api
     ports:
       - "4000:4000"
+    # Secrets and service credentials (JWT_SECRET, Google OAuth, SMTP,
+    # Cloudinary, VAPID keys, OTP settings) are read from backend/.env.
+    env_file:
+      - ./backend/.env
     environment:
-      - NODE_ENV=production
-      - MONGODB_URI=mongodb://mongodb:27017/dayline
-      - JWT_SECRET=${JWT_SECRET}
-      - JWT_EXPIRES_IN=7d
-      - CLIENT_ORIGIN=${CLIENT_ORIGIN:-http://localhost:5173}
-      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
-      - COOKIE_NAME=dayline_token
-      - COOKIE_SAMESITE=lax
-      - COOKIE_SECURE=false
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
-      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI}
-      - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME}
-      - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY}
-      - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET}
-      - SMTP_HOST=${SMTP_HOST}
-      - SMTP_PORT=${SMTP_PORT:-587}
-      - SMTP_USER=${SMTP_USER}
-      - SMTP_PASS=${SMTP_PASS}
-      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-DAYLINE}
-      - SMTP_FROM=${SMTP_FROM}
-      - OTP_LENGTH=6
-      - OTP_EXPIRES_IN_MINUTES=10
-      - OTP_MAX_ATTEMPTS=5
-      - OTP_MAX_PER_HOUR=10
-      - OTP_RESEND_COOLDOWN_SECONDS=60
-      - VAPID_EMAIL=${VAPID_EMAIL}
-      - SERVE_STATIC=true
+      NODE_ENV: production
+      PORT: 4000
+      MONGODB_URI: mongodb://mongodb:27017/dayline
+      SERVE_STATIC: "true"
+      # Compose serves the web app over plain HTTP on localhost by default.
+      # Set COOKIE_SECURE=true in your shell (or a compose override) when
+      # deploying behind HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
     depends_on:
       mongodb:
         condition: service_healthy
@@ -59,13 +41,11 @@ services:
 
   web:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
     container_name: dayline-web
     ports:
       - "5173:80"
-    environment:
-      - VITE_API_URL=http://localhost:4000
     depends_on:
       - api
     restart: unless-stopped

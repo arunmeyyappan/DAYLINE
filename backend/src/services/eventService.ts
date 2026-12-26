@@ -196,6 +196,12 @@ export async function listEvents(
   return result;
 }
 
+export async function getEvent(userId: string, eventId: string) {
+  const event = await CalendarEvent.findOne({ _id: eventId, userId });
+  if (!event) throw AppError.notFound('That event could not be found.');
+  return event.toJSON();
+}
+
 export async function createEvent(
   userId: string,
   input: CreateEventInput,

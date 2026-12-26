@@ -3,6 +3,7 @@ import {
   createEvent,
   deleteEvent,
   exportEventsIcs,
+  getEvent,
   importEventsIcs,
   listEvents,
   updateEvent,
@@ -29,6 +30,12 @@ export const create = asyncHandler(async (req, res) => {
     user.timezone,
   );
   sendSuccess(res, { event }, 201);
+});
+
+export const getOne = asyncHandler(async (req, res) => {
+  const user = getUser(req);
+  const event = await getEvent(user.id, req.params.id);
+  sendSuccess(res, { event });
 });
 
 export const update = asyncHandler(async (req, res) => {

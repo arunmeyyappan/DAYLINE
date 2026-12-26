@@ -16,6 +16,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useNow } from '../hooks/useNow';
 import {
   useCreateEvent,
+  useEvent,
   useEvents,
   useImportEvents,
   useTasks,
@@ -597,7 +598,7 @@ function IcsImportDialog({
 
 export default function CalendarPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const createEvent = useCreateEvent();
   const updateEvent = useUpdateEvent();
   const settings = useAuthStore((state) => state.settings);
@@ -607,7 +608,9 @@ export default function CalendarPage() {
   const now = useNow(60_000);
   const today = toDateKeySafe(now);
   const requestedDate = searchParams.get('date');
+  const requestedEventId = searchParams.get('event');
   const initialDate = isValidDateKey(requestedDate) ? requestedDate : today;
+  const requestedEventQuery = useEvent(requestedEventId);
 
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [cursorDate, setCursorDate] = useState(initialDate);
@@ -615,6 +618,20 @@ export default function CalendarPage() {
   const [eventDialog, setEventDialog] = useState<EventDialogState>({ open: false, event: null });
   const [importOpen, setImportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  // Deep link: /calendar?event=<id> (from reminder emails/notifications) opens
+  // that event and moves the calendar to its date.
+  useEffect(() => {
+    const event = requestedEventQuery.data;
+    if (!requestedEventId || !event) return;
+    setEventDialog({ open: true, event });
+    setSelectedDate(event.date);
+    setCursorDate(event.date.slice(0, 7) + '-01');
+    const next = new URLSearchParams(searchParams);
+    next.delete('event');
+    next.delete('date');
+    setSearchParams(next, { replace: true });
+  }, [requestedEventId, requestedEventQuery.data, searchParams, setSearchParams]);
 
   const range = useMemo(() => {
     if (viewMode === 'month') {

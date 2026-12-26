@@ -101,7 +101,7 @@ function getReminderBody(kind: string, refId: string): string {
 
 function getReminderLink(kind: string, refId: string): string {
   switch (kind) {
-    case 'task': return `/tasks/${refId}`;
+    case 'task': return `/tasks?task=${refId}`;
     case 'event': return `/calendar?event=${refId}`;
     case 'focus': return `/focus`;
     default: return '/';

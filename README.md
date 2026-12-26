@@ -24,7 +24,8 @@ It is a complete full-stack application: a React + TypeScript single-page app ba
 | Layer | Technologies |
 | --- | --- |
 | Frontend | React 18, TypeScript, Vite 6, Tailwind CSS 3, Framer Motion, Lucide icons, React Router 6, Zustand 5, TanStack Query 5, Recharts, React Hot Toast, date-fns, Zod |
-| Backend | Node.js 20+, TypeScript, Express 4, MongoDB / MongoDB Atlas, Mongoose 8, Zod validation, JWT (`jsonwebtoken`), bcryptjs, Google OAuth (`google-auth-library`), Nodemailer (OTP email), Cloudinary (avatar storage), Helmet, `express-rate-limit`, `cookie-parser`, CORS allowlist |
+| Backend | Node.js 20+, TypeScript, Express 4, MongoDB / MongoDB Atlas, Mongoose 8, Zod validation, JWT (`jsonwebtoken`), bcryptjs, Google OAuth (`google-auth-library`), Nodemailer (OTP email), Cloudinary (avatar storage), Web Push (`web-push` / VAPID), Helmet, `express-rate-limit`, `cookie-parser`, CORS allowlist |
+| PWA | Web App Manifest, generated app icons, production service worker (offline app shell, static asset caching, push notification handling) |
 | Tests | Vitest, Supertest (API integration tests against MongoDB), Testing Library + jsdom (frontend unit tests) |
 | Tooling | npm workspaces, ESLint, `tsx`, `concurrently`, Docker, Docker Compose |
 
@@ -49,7 +50,11 @@ docker compose up --build
 - API will be at `http://localhost:4000`
 - Web app will be at `http://localhost:5173`
 
-Each service has its own `Dockerfile` (`backend/Dockerfile`, `frontend/Dockerfile`) and the frontend uses an Nginx config (`frontend/nginx.conf`) with SPA fallback and API proxying.
+Each service has its own `Dockerfile` (`backend/Dockerfile`, `frontend/Dockerfile`) built from the repository root context, and the frontend uses an Nginx config (`frontend/nginx.conf`) with SPA fallback, security headers, cache policies and API proxying.
+
+- `backend/.env` is loaded into the API container. In production `NODE_ENV=production`, the API refuses to start unless `JWT_SECRET`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` are set.
+- Generate persistent VAPID keys once (`npx web-push generate-vapid-keys`) and set `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` in `backend/.env` if you enable browser push notifications.
+- Set `COOKIE_SECURE=true` when serving the stack over HTTPS.
 
 ---
 
@@ -58,7 +63,7 @@ Each service has its own `Dockerfile` (`backend/Dockerfile`, `frontend/Dockerfil
 - **Node.js 20 or newer** and npm 10+
 - **MongoDB** running locally (e.g. `mongodb://127.0.0.1:27017`) or a MongoDB Atlas connection string
 
-No other services, external APIs or background workers are required. Google Sign-In, SMTP email delivery and Cloudinary avatar uploads are optional — apart from Google Sign-In, DAYLINE has no PWA/service-worker layer, no WebSocket layer and no third-party integrations. Without SMTP configured, verification codes are printed to the API console (useful for local development).
+No other services, external APIs or background workers are required. Google Sign-In, SMTP email delivery and Cloudinary avatar uploads are optional in development. Production builds include a PWA service worker and manifest (offline app shell and push notifications); Web Push is optional and uses persistent VAPID keys when configured. Without SMTP configured in development, verification codes are printed to the API console; in production SMTP is required and the API refuses to start without it.
 
 ---
 
@@ -146,7 +151,7 @@ Workspace-specific scripts are also available with `-w backend` / `-w frontend` 
 | `CLOUDINARY_CLOUD_NAME` | No | — | Cloudinary cloud name for signed avatar uploads. Leave blank to disable avatar uploads. |
 | `CLOUDINARY_API_KEY` | No | — | Cloudinary API key (server-side only). |
 | `CLOUDINARY_API_SECRET` | No | — | Cloudinary API secret (server-side only). |
-| `SMTP_HOST` | No | — | SMTP server host. Leave blank to disable email and print OTP codes to the API console. |
+| `SMTP_HOST` | No in dev / **Yes** in prod | — | SMTP server host. In development leave blank to disable email and print OTP codes to the API console; production requires `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. |
 | `SMTP_PORT` | No | `587` | SMTP port (465 uses implicit TLS). |
 | `SMTP_USER` | No | — | SMTP username. |
 | `SMTP_PASS` | No | — | SMTP password / app password. |
@@ -157,6 +162,9 @@ Workspace-specific scripts are also available with `-w backend` / `-w frontend` 
 | `OTP_MAX_ATTEMPTS` | No | `5` | Failed verification attempts allowed per code. |
 | `OTP_RESEND_COOLDOWN_SECONDS` | No | `60` | Minimum wait between code requests for the same email (0 disables). |
 | `OTP_MAX_PER_HOUR` | No | `10` | Maximum OTP codes issued to one email in a rolling hour. |
+| `VAPID_PUBLIC_KEY` | No | — | Web Push VAPID public key. Generate a pair with `npx web-push generate-vapid-keys` and set both keys so push subscriptions survive restarts; if omitted, temporary keys are generated at startup and subscriptions expire on restart. |
+| `VAPID_PRIVATE_KEY` | No | — | Web Push VAPID private key (server-side only). |
+| `VAPID_EMAIL` | No | `admin@dayline.app` | Contact email for VAPID push requests (the API adds the `mailto:` prefix when needed). |
 | `MONGODB_URI_TEST` | No | `mongodb://127.0.0.1:27017/dayline_test` | Dedicated database used by the automated API tests (collections are cleared between tests — never point this at real data). |
 | `SERVE_STATIC` | No | `true` | In production, serve `frontend/dist` from Express. Set `false` to disable. |
 
@@ -373,8 +381,8 @@ All routes except health, OTP config, register/login/OTP endpoints and the Googl
 npm test
 ```
 
-- **Backend** (`backend/src/tests`, 93 integration tests): Supertest against the real Express app and a dedicated MongoDB database (`MONGODB_URI_TEST`, default `mongodb://127.0.0.1:27017/dayline_test`). Each test starts from a clean database. The test environment blanks `SMTP_*` variables so OTP codes are captured from the console during the real two-step registration flow. Coverage includes OTP registration/verification, the public OTP config endpoint, auth/session/account lifecycle, CSRF enforcement and Bearer exemption, active session listing/revocation, password change/reset, passwordless OTP login, email change/verification, Google OAuth redirect/state/error handling and account link/unlink, validation, task CRUD/views/filters/sorting/pagination/stats/recurrence, natural-language quick-add parsing, estimates vs focus minutes, manual reordering, bulk actions, kanban stage sync, dependencies/cycle detection, task templates, habits/streaks, event/project/note CRUD, focus lifecycle (start, duplicate 409 payload, pause/resume, completion idempotency, cancellation, auto-expiry, goal notifications, history filters, streaks), settings/widget normalisation, notifications and analytics math (including `weekStartsOn=0` weekly buckets), empty states and cross-user isolation.
-- **Frontend** (Vitest + jsdom, 60 tests): date/utility helpers, API client CSRF header handling, the persistent focus timer store state machine (start/404/409/500 handling, pause/resume/reset, completion retries, reload recovery, throttling), the `ProgressRing` component and guest routing/Google button rendering.
+- **Backend** (`backend/src/tests`, 103 integration tests): Supertest against the real Express app and a dedicated MongoDB database (`MONGODB_URI_TEST`, default `mongodb://127.0.0.1:27017/dayline_test`). Each test starts from a clean database. The test environment blanks `SMTP_*` variables so OTP codes are captured from the console during the real two-step registration flow. Coverage includes OTP registration/verification, the public OTP config endpoint, auth/session/account lifecycle, CSRF enforcement and Bearer exemption, active session listing/revocation, password change/reset, passwordless OTP login, email change/verification, Google OAuth redirect/state/error handling and account link/unlink, validation, task CRUD/views/filters/sorting/pagination/stats/recurrence, natural-language quick-add parsing, estimates vs focus minutes, manual reordering, bulk actions, kanban stage sync, dependencies/cycle detection, task templates, habits/streaks, event/project/note CRUD, focus lifecycle (start, duplicate 409 payload, pause/resume, completion idempotency, cancellation, auto-expiry, goal notifications, history filters, streaks), settings/widget normalisation, notifications and analytics math (including `weekStartsOn=0` weekly buckets), empty states and cross-user isolation.
+- **Frontend** (Vitest + jsdom, 64 tests): date/utility helpers, API client CSRF header handling, the persistent focus timer store state machine (start/404/409/500 handling, pause/resume/reset, completion retries, reload recovery, throttling), the `ProgressRing` component and guest routing/Google button rendering.
 
 > The backend test suite requires a running MongoDB instance. It uses `dayline_test` by default and will not touch your development database.
 
@@ -387,17 +395,17 @@ npm run build
 NODE_ENV=production npm start
 ```
 
-- `npm run build` compiles the backend to `backend/dist` and builds the frontend to `frontend/dist` (vendor chunks for React, charts and motion).
-- With `NODE_ENV=production` and `SERVE_STATIC=true` (default), Express serves `frontend/dist` and falls back to `index.html` for client-side routes, so a single process on `PORT` (default 4000) serves both API and UI. Make sure `frontend/.env` is not pointing `VITE_API_URL` at a different host unless you intend a split deployment.
-- Serve the app over **HTTPS** in production so the `Secure` auth cookie is sent; configure a reverse proxy (Nginx, Caddy, a PaaS router) in front of Express as needed.
-- Required production variables: `MONGODB_URI`, `JWT_SECRET` (32+ characters), `CLIENT_ORIGIN` set to your real frontend origin(s), `FRONTEND_URL` set to your real frontend URL, the `SMTP_*` variables (otherwise OTP codes are only printed to the server console and users cannot receive them), and optionally `PORT`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `CLOUDINARY_*` (avatar uploads), and `OTP_*` (code length/expiry/attempts/cooldown).
+- `npm run build` compiles the backend to `backend/dist` and builds the frontend to `frontend/dist` (vendor chunks for React, charts and motion). Production builds register the service worker and point the manifest/favicon at the generated DAYLINE icons.
+- With `NODE_ENV=production` and `SERVE_STATIC=true` (default), Express serves `frontend/dist` and falls back to `index.html` for client-side routes, so a single process on `PORT` (default 4000) serves both API and UI. Hashed `/assets/*` files are cached immutably; `index.html`, `sw.js`, `manifest.json` and `logo.svg` revalidate; missing static assets return `404` instead of the SPA shell. Make sure `frontend/.env` is not pointing `VITE_API_URL` at a different host unless you intend a split deployment.
+- Serve the app over **HTTPS** in production so the `Secure` auth cookie and service worker/push APIs work; configure a reverse proxy (Nginx, Caddy, a PaaS router) in front of Express as needed.
+- Required production variables: `MONGODB_URI`, `JWT_SECRET` (32+ characters), `CLIENT_ORIGIN` set to your real frontend origin(s), `FRONTEND_URL` set to your real frontend URL, and the `SMTP_*` variables (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — the API exits with a clear error in production if mail is not configured). Optionally set `PORT`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `COOKIE_SAMESITE=none` with `COOKIE_SECURE=true` for cross-site hosting, `CLOUDINARY_*` (avatar uploads), `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_EMAIL` (persistent Web Push keys; run `npx web-push generate-vapid-keys`), and `OTP_*` (code length/expiry/attempts/cooldown).
 - For Google Sign-In in production, add `https://<your-domain>/api/auth/google/callback` (matching `GOOGLE_REDIRECT_URI`) to the Google OAuth client's Authorized redirect URIs, and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` on the server.
 - To host the frontend separately on a different site, build with `VITE_API_URL=https://api.example.com/api`, set `SERVE_STATIC=false` on the API, add the frontend origin to `CLIENT_ORIGIN`, and set `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true` so the auth cookie works cross-site.
 - `npm run seed` is intentionally blocked when `NODE_ENV=production` unless `--force` is passed.
 
 ### Notes and intentional boundaries
 
-- **Reminders & Push Notifications** — in-app reminders for tasks and events with browser notification support; web push notifications via VAPID/Web Push protocol; background scheduler with timezone handling and retry logic.
+- **Reminders & Push Notifications** — in-app reminders for tasks and events with browser notification support; Web Push notifications via VAPID (persistent keys recommended); background scheduler with timezone handling and retry logic; clicking a notification opens the relevant task, event or focus view.
 - Registration requires email OTP verification; existing sessions without a `jti` remain valid, while new logins are tracked as revocable sessions.
 - Calendar events do not recur; recurring tasks support daily, weekdays, weekly and monthly schedules.
-- The app deliberately contains no Windows/PC monitoring, remote desktop, companion agent, WebSocket layer, or PWA/service-worker functionality beyond push notifications.
+- The app includes a production-only PWA service worker (offline shell, static caching, push handling) and intentionally contains no Windows/PC monitoring, remote desktop, companion agent, WebSocket layer or real-time sync server.

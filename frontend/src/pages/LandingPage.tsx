@@ -8,6 +8,7 @@ import {
 } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/layout/Logo';
+import { GoogleIcon } from '../components/ui/GoogleIcon';
 import { useThemeStore } from '../stores/themeStore';
 import { googleAuthUrl } from '../lib/api';
 
@@ -102,14 +103,6 @@ const css = `
 /* -------------------------------------------------------------------------- */
 /*  Small building blocks                                                      */
 /* -------------------------------------------------------------------------- */
-
-function GoogleG() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.4-1.7 4.1-5.5 4.1a6.2 6.2 0 0 1 0-12.4c1.9 0 3.2.8 3.9 1.5l2.7-2.6A9.9 9.9 0 0 0 12 2a10 10 0 1 0 0 20c5.8 0 9.6-4 9.6-9.8 0-.7-.1-1.2-.2-1.8H12z" />
-    </svg>
-  );
-}
 
 /** Pointer-driven 3D tilt wrapper for cards. */
 function Tilt({ children, className = '', max = 9 }: { children: ReactNode; className?: string; max?: number }) {
@@ -428,9 +421,9 @@ export default function LandingPage() {
               whileHover={reduce ? undefined : { y: -3, scale: 1.03 }}
               whileTap={{ scale: 0.97 }}
               onClick={() => window.location.assign(googleAuthUrl)}
-              className="dl-btn-primary flex h-[52px] flex-1 items-center justify-center gap-2.5 rounded-2xl px-6 text-[15px] font-semibold"
+              className="flex h-[52px] flex-1 items-center justify-center gap-2.5 rounded-2xl px-6 text-[15px] font-semibold bg-white border border-[#dadce0] text-[#3c4043] hover:bg-[#f8f9fa] transition-colors"
             >
-              <span className="grid h-6 w-6 place-items-center rounded-full bg-white"><GoogleG /></span>
+              <GoogleIcon className="h-5 w-5 shrink-0" />
               Continue with Google
             </motion.button>
             <motion.button

@@ -35,7 +35,9 @@ export function Badge({ children, tone = 'neutral', className, dotColor }: Badge
           style={{ backgroundColor: dotColor }}
         />
       ) : null}
-      <span className="truncate">{children}</span>
+      <span className="truncate [&>svg]:mr-1 [&>svg]:inline-block [&>svg]:align-[-0.125em]">
+        {children}
+      </span>
     </span>
   );
 }

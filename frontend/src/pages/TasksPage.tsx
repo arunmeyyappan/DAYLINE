@@ -29,6 +29,7 @@ import {
   useProjects,
   useQuickAddTask,
   useReorderTasks,
+  useTask,
   useTaskStats,
   useTaskTemplates,
   useTasks,
@@ -85,6 +86,8 @@ export default function TasksPage() {
   const view: TaskView = VIEW_OPTIONS.some((option) => option.value === rawView)
     ? (rawView as TaskView)
     : 'today';
+  const requestedTaskId = searchParams.get('task');
+  const requestedNew = searchParams.get('new') === '1';
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
@@ -103,6 +106,7 @@ export default function TasksPage() {
   const [boardMode, setBoardMode] = useState(false);
   const [quickText, setQuickText] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const requestedTaskQuery = useTask(requestedTaskId);
 
   const setView = (next: TaskView) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -115,6 +119,24 @@ export default function TasksPage() {
   useEffect(() => {
     setVisibleCount(PAGE_STEP);
   }, [view, debouncedSearch, priority, category, projectId, tag, sort, direction, today]);
+
+  // Deep links: /tasks?new=1 (also used by the PWA shortcut) opens the create
+  // dialog, and /tasks?task=<id> (from reminders/notifications) opens that task.
+  useEffect(() => {
+    if (!requestedNew) return;
+    setCreateOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('new');
+    setSearchParams(next, { replace: true });
+  }, [requestedNew, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (!requestedTaskId || !requestedTaskQuery.data) return;
+    setEditingTask(requestedTaskQuery.data);
+    const next = new URLSearchParams(searchParams);
+    next.delete('task');
+    setSearchParams(next, { replace: true });
+  }, [requestedTaskId, requestedTaskQuery.data, searchParams, setSearchParams]);
 
   const tasksQuery = useTasks({
     view: boardMode ? 'all' : view,

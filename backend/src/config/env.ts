@@ -58,6 +58,11 @@ const envSchema = z.object({
 
   // VAPID email for Web Push (used in VAPID subject for push notifications).
   VAPID_EMAIL: optionalTrimmed,
+  // Persistent Web Push VAPID key pair. Strongly recommended in production so
+  // push subscriptions survive server restarts (generate with
+  // `npx web-push generate-vapid-keys`).
+  VAPID_PUBLIC_KEY: optionalTrimmed,
+  VAPID_PRIVATE_KEY: optionalTrimmed,
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -79,6 +84,38 @@ const allowedOrigins = parsed.data.CLIENT_ORIGIN.split(',')
   .filter(Boolean);
 
 const isProduction = parsed.data.NODE_ENV === 'production';
+
+const smtpConfigured = Boolean(
+  parsed.data.SMTP_HOST &&
+    parsed.data.SMTP_USER &&
+    parsed.data.SMTP_PASS &&
+    parsed.data.SMTP_FROM,
+);
+
+if (isProduction && !smtpConfigured) {
+  // Registration, passwordless sign-in and password resets all depend on OTP
+  // emails. Falling back to printing codes to the server console would make
+  // those flows fail silently for real users in production.
+  // eslint-disable-next-line no-console
+  console.error(
+    '\nDAYLINE cannot start in production without SMTP email delivery configured.\n' +
+      'Set SMTP_HOST, SMTP_USER, SMTP_PASS and SMTP_FROM in backend/.env (see backend/.env.example).\n',
+  );
+  process.exit(1);
+}
+
+const vapidConfigured = Boolean(
+  parsed.data.VAPID_PUBLIC_KEY && parsed.data.VAPID_PRIVATE_KEY,
+);
+
+if (Boolean(parsed.data.VAPID_PUBLIC_KEY) !== Boolean(parsed.data.VAPID_PRIVATE_KEY)) {
+  // eslint-disable-next-line no-console
+  console.error(
+    '\nDAYLINE could not start because the VAPID key pair is incomplete:\n' +
+      '  set BOTH VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, or leave both blank.\n',
+  );
+  process.exit(1);
+}
 
 const googleConfigured = Boolean(
   parsed.data.GOOGLE_CLIENT_ID &&
@@ -117,12 +154,7 @@ export const env = {
     apiSecret: parsed.data.CLOUDINARY_API_SECRET,
   },
   smtp: {
-    configured: Boolean(
-      parsed.data.SMTP_HOST &&
-        parsed.data.SMTP_USER &&
-        parsed.data.SMTP_PASS &&
-        parsed.data.SMTP_FROM,
-    ),
+    configured: smtpConfigured,
     host: parsed.data.SMTP_HOST,
     port: parsed.data.SMTP_PORT,
     user: parsed.data.SMTP_USER,
@@ -138,4 +170,9 @@ export const env = {
     resendCooldownSeconds: parsed.data.OTP_RESEND_COOLDOWN_SECONDS,
   },
   vapidEmail: parsed.data.VAPID_EMAIL ?? 'admin@dayline.app',
+  vapid: {
+    configured: vapidConfigured,
+    publicKey: parsed.data.VAPID_PUBLIC_KEY,
+    privateKey: parsed.data.VAPID_PRIVATE_KEY,
+  },
 };

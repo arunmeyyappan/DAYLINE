@@ -333,6 +333,7 @@ async function sendOtpEmail(email: string, code: string, purpose: OtpPurpose) {
       text: body,
     });
   } else {
+    // Only reached outside production; production startup requires SMTP.
     // eslint-disable-next-line no-console
     console.log(`\n[DAYLINE OTP] ${purpose} code for ${email}: ${code}\n`);
   }

@@ -175,6 +175,15 @@ export function useTasks(params: TaskListParams, enabled = true) {
   });
 }
 
+export function useTask(id: string | null) {
+  return useQuery({
+    queryKey: ['tasks', 'detail', id],
+    queryFn: async () => (await api.get<{ task: Task }>(`/tasks/${id}`)).task,
+    enabled: Boolean(id),
+    retry: false,
+  });
+}
+
 export function useTaskStats(today: string) {
   return useQuery({
     queryKey: queryKeys.taskStats(today),
@@ -381,6 +390,15 @@ export function useEvents(from: string, to: string, enabled = true) {
       (await api.get<{ events: CalendarEvent[] }>('/events', { from, to })).events,
     enabled: enabled && Boolean(from) && Boolean(to),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useEvent(id: string | null) {
+  return useQuery({
+    queryKey: ['events', 'detail', id],
+    queryFn: async () => (await api.get<{ event: CalendarEvent }>(`/events/${id}`)).event,
+    enabled: Boolean(id),
+    retry: false,
   });
 }
 

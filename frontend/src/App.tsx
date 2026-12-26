@@ -19,6 +19,18 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const WeeklyReviewPage = lazy(() => import('./pages/WeeklyReviewPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
+/** Authenticated app routes that should redirect guests to /login. */
+const PROTECTED_APP_PATHS = [
+  '/overview',
+  '/tasks',
+  '/habits',
+  '/calendar',
+  '/focus',
+  '/analytics',
+  '/review',
+  '/settings',
+] as const;
+
 export default function App() {
   const authStatus = useAuthStore((state) => state.status);
   useEffect(() => {
@@ -101,6 +113,16 @@ export default function App() {
               </RequireGuest>
             }
           />
+
+          {/* Known app routes send guests to sign in (preserving the target)
+              instead of showing a misleading 404 page. */}
+          {PROTECTED_APP_PATHS.map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={<RequireAuth>{null}</RequireAuth>}
+            />
+          ))}
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

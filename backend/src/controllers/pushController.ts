@@ -30,7 +30,9 @@ export const unsubscribePush = asyncHandler(async (req: Request, res: Response) 
     throw AppError.badRequest('Missing endpoint');
   }
 
-  await deletePushSubscription(user.id, decodeURIComponent(endpoint));
+  // Express has already URL-decoded the route parameter; decoding it again
+  // would corrupt endpoints that contain literal percent escapes.
+  await deletePushSubscription(user.id, endpoint);
   sendSuccess(res, { success: true });
 });
 

@@ -111,8 +111,31 @@ export function createApp() {
 
   const clientDist = path.resolve(__dirname, '../../frontend/dist');
   if (env.isProduction && env.serveStatic && fs.existsSync(clientDist)) {
-    app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
-    app.get('*', (_req, res) => {
+    app.use(
+      express.static(clientDist, {
+        index: false,
+        maxAge: '1h',
+        setHeaders(res, filePath) {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.includes('/assets/')) {
+            // Vite emits content-hashed filenames, so these are safe to cache forever.
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (/(?:index\.html|sw\.js|manifest\.json|logo\.svg)$/.test(normalized)) {
+            // The app shell and service worker must revalidate so new deployments
+            // are picked up immediately.
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+    app.get('*', (req, res, next) => {
+      // Do not answer requests for missing static files (e.g. /assets/missing.js)
+      // with the SPA HTML page; let them fall through to the 404 handler.
+      if (req.path.includes('.')) {
+        next();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(clientDist, 'index.html'));
     });
   }

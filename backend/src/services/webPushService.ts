@@ -7,17 +7,41 @@ import {
 } from '../models';
 import { env } from '../config/env';
 
-const VAPID_SUBJECT = `mailto:${env.vapidEmail ?? 'admin@dayline.app'}`;
+function buildVapidSubject(): string {
+  const contact = (env.vapidEmail ?? 'admin@dayline.app').trim();
+  if (/^(?:mailto:|https?:\/\/)/i.test(contact)) return contact;
+  return `mailto:${contact}`;
+}
 
-let vapidKeys: { publicKey: string; privateKey: string } | null = null;
+const VAPID_SUBJECT = buildVapidSubject();
+
+let ephemeralKeys: { publicKey: string; privateKey: string } | null = null;
+let warnedEphemeralKeys = false;
 
 export function getVapidKeys(): { publicKey: string; privateKey: string } {
-  if (vapidKeys) return vapidKeys;
+  if (env.vapid.configured && env.vapid.publicKey && env.vapid.privateKey) {
+    return { publicKey: env.vapid.publicKey, privateKey: env.vapid.privateKey };
+  }
 
-  // Use web-push's built-in key generation which handles formatting correctly
-  vapidKeys = webpush.generateVAPIDKeys();
+  if (!ephemeralKeys) {
+    // Use web-push's built-in key generation which handles formatting correctly.
+    // These keys live only in memory, so existing push subscriptions become
+    // invalid after a restart. Production deployments should configure the
+    // persistent VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY pair instead.
+    ephemeralKeys = webpush.generateVAPIDKeys();
+  }
 
-  return vapidKeys;
+  if (!warnedEphemeralKeys) {
+    warnedEphemeralKeys = true;
+    if (env.isProduction) {
+      console.warn(
+        '[webpush] VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are not configured; ' +
+          'using temporary keys that change on every restart. Push subscriptions will need to be renewed.',
+      );
+    }
+  }
+
+  return ephemeralKeys;
 }
 
 export function initWebPush() {
@@ -87,11 +111,23 @@ export async function sendPushToUser(
     subscriptions.map((sub) => sendPushNotification(sub, payload)),
   );
 
-  const failed = results.filter((r) => r.status === 'rejected');
-  if (failed.length > 0) {
-    console.warn(`[webpush] ${failed.length} push notifications failed for user ${userId}`);
-    failed.forEach((r) => console.warn('[webpush] error:', (r as PromiseRejectedResult).reason));
+  const failures = results.flatMap((result, index) =>
+    result.status === 'rejected' ? [{ subscription: subscriptions[index], reason: result.reason }] : [],
+  );
+  if (failures.length > 0) {
+    console.warn(`[webpush] ${failures.length} push notifications failed for user ${userId}`);
+    await Promise.all(
+      failures.map(async ({ subscription, reason }) => {
+        console.warn('[webpush] error:', reason);
+        const statusCode = (reason as { statusCode?: number } | undefined)?.statusCode;
+        // The browser has permanently removed this subscription; clean it up
+        // so future sends do not keep failing against a dead endpoint.
+        if (statusCode === 404 || statusCode === 410) {
+          await deletePushSubscription(userId, subscription.endpoint);
+        }
+      }),
+    );
   }
 
-  return { sent: results.length - failed.length, failed: failed.length };
+  return { sent: results.length - failures.length, failed: failures.length };
 }

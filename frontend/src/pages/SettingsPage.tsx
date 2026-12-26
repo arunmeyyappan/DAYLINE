@@ -48,6 +48,7 @@ import {
   formatMinutes,
 } from '../lib/constants';
 import { addDaysKey, toDateKey } from '../lib/dates';
+import { ensurePushSubscription, removePushSubscription } from '../lib/push';
 import { cn } from '../lib/utils';
 import type {
   AuthAuditEvent,
@@ -1670,6 +1671,18 @@ function NotificationsSection() {
     setPendingKey(key);
     try {
       await updateSettings.mutateAsync({ notifications: { [key]: value } });
+      if (key === 'browserNotifications') {
+        if (value) {
+          const subscription = await ensurePushSubscription();
+          if (!subscription) {
+            console.warn(
+              '[push] Browser notifications enabled, but a Web Push subscription could not be registered. In-app browser notifications still work while DAYLINE is open.',
+            );
+          }
+        } else {
+          await removePushSubscription();
+        }
+      }
       toast.success(
         key === 'browserNotifications'
           ? value
@@ -1722,7 +1735,7 @@ function NotificationsSection() {
     {
       key: 'browserNotifications',
       title: 'Browser notifications',
-      description: 'Also send enabled reminders as desktop notifications when DAYLINE is open.',
+      description: 'Show desktop notifications for enabled reminders, including Web Push when the tab is closed.',
     },
   ];
 
@@ -1738,7 +1751,7 @@ function NotificationsSection() {
       id="notifications"
       icon={Bell}
       title="Notifications & reminders"
-      description="Reminders are checked while DAYLINE is open in a tab. Nothing is sent to external services."
+      description="Reminders are checked while DAYLINE is open. After enabling Browser notifications, supported browsers can also receive enabled reminders through Web Push even when the tab is closed."
     >
       <div className="space-y-2.5">
         {rows.map((row) => {

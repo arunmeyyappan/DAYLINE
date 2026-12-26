@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useRef } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Suspense, useEffect } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   BarChart3,
@@ -24,7 +24,6 @@ import { ThemeToggle } from './ThemeToggle';
 import { TimerEngine } from './TimerEngine';
 import { TutorialStepper } from '../TutorialStepper';
 import { CommandPalette } from './CommandPalette';
-import { initPushNotifications } from '../../lib/push';
 import { Logo, LogoLink } from './Logo';
 import { RouteFallback } from './ProtectedRoute';
 
@@ -249,6 +248,7 @@ export function AppShell() {
   const applySettings = useThemeStore((state) => state.applySettings);
   const updateSettings = useUpdateSettings();
   const location = useLocation();
+  const navigate = useNavigate();
 
   // Apply accent color and accessibility preferences from settings
   useEffect(() => {
@@ -260,14 +260,23 @@ export function AppShell() {
     }
   }, [settings, applySettings]);
 
-  // Initialize push notifications
-  const pushInitialized = useRef(false);
+  // Navigate in-app when the user clicks a Web Push notification while the app
+  // is already open (the service worker posts the target URL to this client).
   useEffect(() => {
-    if (user && !pushInitialized.current) {
-      pushInitialized.current = true;
-      initPushNotifications().catch(console.error);
-    }
-  }, [user]);
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      const payload = event.data as { type?: string; url?: string } | null;
+      if (
+        payload?.type === 'NOTIFICATION_CLICK' &&
+        typeof payload.url === 'string' &&
+        payload.url.startsWith('/')
+      ) {
+        navigate(payload.url);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [navigate]);
 
   // First-run product tour: shown until the user finishes or skips it.
   const showTutorial = Boolean(settings && !settings.onboardingCompleted);
