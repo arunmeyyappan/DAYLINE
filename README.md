@@ -397,7 +397,19 @@ NODE_ENV=production npm start
 - `npm run build` compiles the backend to `backend/dist` and builds the frontend to `frontend/dist` (vendor chunks for React, charts and motion). Production builds register the service worker and point the manifest/favicon at the generated DAYLINE icons.
 - With `NODE_ENV=production` and `SERVE_STATIC=true` (default), Express serves `frontend/dist` and falls back to `index.html` for client-side routes, so a single process on `PORT` (default 4000) serves both API and UI. Hashed `/assets/*` files are cached immutably; `index.html`, `sw.js`, `manifest.json` and `logo.svg` revalidate; missing static assets return `404` instead of the SPA shell. Make sure `frontend/.env` is not pointing `VITE_API_URL` at a different host unless you intend a split deployment.
 - Serve the app over **HTTPS** in production so the `Secure` auth cookie and service worker/push APIs work; configure a reverse proxy (Nginx, Caddy, a PaaS router) in front of Express as needed.
-- Required production variables: `MONGODB_URI`, `JWT_SECRET` (32+ characters), `CLIENT_ORIGIN` set to your real frontend origin(s), `FRONTEND_URL` set to your real frontend URL, and the `SMTP_*` variables (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — the API exits with a clear error in production if mail is not configured). Optionally set `PORT`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `COOKIE_SAMESITE=none` with `COOKIE_SECURE=true` for cross-site hosting, `CLOUDINARY_*` (avatar uploads), `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_EMAIL` (persistent Web Push keys; run `npx web-push generate-vapid-keys`), and `OTP_*` (code length/expiry/attempts/cooldown).
+- Required production variables: `MONGODB_URI`, `JWT_SECRET` (32+ characters), `CLIENT_ORIGIN` set to your real frontend origin(s), `FRONTEND_URL` set to your real frontend URL, and the `SMTP_*` variables (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` - the API exits with a clear error in production if mail is not configured). Optionally set `PORT`, `JWT_EXPIRES_IN`, `COOKIE_NAME`, `COOKIE_SAMESITE=none` with `COOKIE_SECURE=true` for cross-site hosting, `CLOUDINARY_*` (avatar uploads), `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_EMAIL` (persistent Web Push keys; run `npx web-push generate-vapid-keys`), and `OTP_*` (code length/expiry/attempts/cooldown).
+
+### Deploying the backend on Render
+
+`backend/.env` is git-ignored and is not present on Render, so production configuration must be added to the Render service's **Environment** tab:
+
+- Set `MONGODB_URI` to your MongoDB Atlas SRV URI. If the logs show `127.0.0.1:27017`, the Render environment variable is still pointing to the old local database - replace it with the Atlas URI.
+- In MongoDB Atlas, add Render under **Network Access** (allow Render's outbound IPs or `0.0.0.0/0` if using a standard Render service).
+- URL-encode special characters in the Atlas database password (for example `@` becomes `%40`).
+- Use build command `npm install && npm run build` and start command `npm start` from the repository root (or build/run the provided `backend/Dockerfile`).
+- Set `JWT_SECRET`, `CLIENT_ORIGIN`, `FRONTEND_URL`, and the required production `SMTP_*` variables in the same Environment tab.
+
+The API fails fast with a clear configuration error if `MONGODB_URI` still points to localhost in production or on Render.
 - For Google Sign-In in production, add `https://<your-domain>/api/auth/google/callback` (matching `GOOGLE_REDIRECT_URI`) to the Google OAuth client's Authorized redirect URIs, and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` on the server.
 - To host the frontend separately on a different site, build with `VITE_API_URL=https://api.example.com/api`, set `SERVE_STATIC=false` on the API, add the frontend origin to `CLIENT_ORIGIN`, and set `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true` so the auth cookie works cross-site.
 - `npm run seed` is intentionally blocked when `NODE_ENV=production` unless `--force` is passed.

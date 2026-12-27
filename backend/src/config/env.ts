@@ -85,6 +85,26 @@ const allowedOrigins = parsed.data.CLIENT_ORIGIN.split(',')
 
 const isProduction = parsed.data.NODE_ENV === 'production';
 
+function isLocalMongoUri(uri: string): boolean {
+  try {
+    const hostname = new URL(uri).hostname.toLowerCase();
+    return ['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'].includes(hostname);
+  } catch {
+    return /(?:^|@)(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::|\/|$)/i.test(uri);
+  }
+}
+
+if ((isProduction || process.env.RENDER === 'true') && isLocalMongoUri(parsed.data.MONGODB_URI)) {
+  // eslint-disable-next-line no-console
+  console.error(
+    '\nDAYLINE cannot connect to a local MongoDB in production or on Render.\n' +
+      'Set MONGODB_URI in the Render dashboard (Environment tab) to your MongoDB Atlas connection string:\n' +
+      '  mongodb+srv://USER:PASS@cluster0.xxxxx.mongodb.net/dayline?retryWrites=true&w=majority\n' +
+      'Also allow Render to reach Atlas under Atlas -> Network Access, and URL-encode special characters in the password.\n',
+  );
+  process.exit(1);
+}
+
 const smtpConfigured = Boolean(
   parsed.data.SMTP_HOST &&
     parsed.data.SMTP_USER &&
