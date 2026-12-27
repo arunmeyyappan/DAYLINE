@@ -124,7 +124,7 @@ Backend-only scripts: `dev`, `build`, `start`, `typecheck`, `lint`, `test`, `tes
 | --- | --- | --- | --- |
 | `NODE_ENV` | No | `development` | `development` / `test` / `production` |
 | `PORT` | No | `4000` | |
-| `MONGODB_URI` | **Yes** | — | Local or Atlas |
+| `MONGODB_URI` | **Yes** | - | MongoDB Atlas connection string |
 | `JWT_SECRET` | **Yes** | — | Min 32 chars |
 | `JWT_EXPIRES_IN` | No | `7d` | JWT lifetime; cookie maxAge is hardcoded 7 days |
 | `CLIENT_ORIGIN` | No | `http://localhost:5173` | Comma-separated CORS allowlist |

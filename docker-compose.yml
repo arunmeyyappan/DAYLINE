@@ -1,19 +1,4 @@
 services:
-  mongodb:
-    image: mongo:7
-    container_name: dayline-mongodb
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodb_data:/data/db
-    healthcheck:
-      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    environment:
-      MONGO_INITDB_DATABASE: dayline
-
   api:
     build:
       context: .
@@ -21,22 +6,19 @@ services:
     container_name: dayline-api
     ports:
       - "4000:4000"
-    # Secrets and service credentials (JWT_SECRET, Google OAuth, SMTP,
-    # Cloudinary, VAPID keys, OTP settings) are read from backend/.env.
+    # Secrets and service credentials (MONGODB_URI pointing to MongoDB Atlas,
+    # JWT_SECRET, Google OAuth, SMTP, Cloudinary, VAPID keys, OTP settings)
+    # are read from backend/.env.
     env_file:
       - ./backend/.env
     environment:
       NODE_ENV: production
       PORT: 4000
-      MONGODB_URI: mongodb://mongodb:27017/dayline
       SERVE_STATIC: "true"
       # Compose serves the web app over plain HTTP on localhost by default.
       # Set COOKIE_SECURE=true in your shell (or a compose override) when
       # deploying behind HTTPS.
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-    depends_on:
-      mongodb:
-        condition: service_healthy
     restart: unless-stopped
 
   web:
@@ -49,6 +31,3 @@ services:
     depends_on:
       - api
     restart: unless-stopped
-
-volumes:
-  mongodb_data:

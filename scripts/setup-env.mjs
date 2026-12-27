@@ -31,4 +31,6 @@ const contents = readFileSync(examplePath, 'utf8').replace(
 
 writeFileSync(envPath, contents, 'utf8');
 console.log('Created backend/.env with a freshly generated JWT secret.');
-console.log('Review MONGODB_URI and CLIENT_ORIGIN if your setup differs from the defaults.');
+console.log(
+  'Review MONGODB_URI (set it to your MongoDB Atlas connection string) and CLIENT_ORIGIN if your setup differs from the defaults.',
+);
