@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from './api';
+import { api, resolveApiBase } from './api';
 
 function mockFetch() {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -15,6 +15,23 @@ function mockFetch() {
 afterEach(() => {
   vi.unstubAllGlobals();
   document.cookie = 'dayline_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+});
+
+describe('resolveApiBase', () => {
+  it('falls back to the same-origin /api prefix when unset', () => {
+    expect(resolveApiBase(undefined)).toBe('/api');
+    expect(resolveApiBase('  ')).toBe('/api');
+  });
+
+  it('keeps an explicit /api prefix and strips trailing slashes', () => {
+    expect(resolveApiBase('https://api.example.com/api/')).toBe('https://api.example.com/api');
+    expect(resolveApiBase('/api')).toBe('/api');
+  });
+
+  it('appends /api when only the backend origin is provided', () => {
+    expect(resolveApiBase('https://api.example.com')).toBe('https://api.example.com/api');
+    expect(resolveApiBase('https://api.example.com/')).toBe('https://api.example.com/api');
+  });
 });
 
 describe('api client CSRF handling', () => {

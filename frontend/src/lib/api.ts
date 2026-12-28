@@ -1,8 +1,20 @@
 import type { ApiEnvelope, ApiErrorPayload } from '../types';
 
-const API_BASE =
-  ((import.meta.env.VITE_API_URL as string | undefined)?.trim().replace(/\/$/, '')) ||
-  '/api';
+/**
+ * Resolves the API base URL from VITE_API_URL.
+ *
+ * Accepts either the backend origin (`https://api.example.com`) or the full API
+ * prefix (`https://api.example.com/api`), so a missing `/api` suffix does not
+ * silently send requests to the frontend host in production.
+ */
+export function resolveApiBase(raw: string | undefined): string {
+  const trimmed = raw?.trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api';
+  if (/^https?:\/\/[^/]+$/i.test(trimmed)) return `${trimmed}/api`;
+  return trimmed;
+}
+
+const API_BASE = resolveApiBase(import.meta.env.VITE_API_URL as string | undefined);
 
 export class ApiError extends Error {
   public readonly status: number;

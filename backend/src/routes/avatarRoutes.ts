@@ -1,5 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { MulterError } from 'multer';
+import { env } from '../config/env';
 import { User } from '../models';
 import { getUser, requireAuth } from '../middleware/auth';
 import { AppError } from '../utils/AppError';
@@ -21,17 +22,34 @@ interface UploadedAvatar {
  * instead of an opaque 500.
  */
 function uploadAvatarField(req: Request, res: Response, next: NextFunction): void {
+  if (!env.cloudinary.configured) {
+    next(
+      new AppError(
+        503,
+        'AVATAR_UPLOAD_UNAVAILABLE',
+        'Avatar uploads are not configured on this server. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET, then restart the API.',
+      ),
+    );
+    return;
+  }
+
   upload.single('image')(req, res, (error?: unknown) => {
     if (error) {
       if (error instanceof MulterError || error instanceof AppError) {
         next(error);
         return;
       }
+      if (!env.isTest) {
+        // Log the upstream Cloudinary error so deployment logs show whether the
+        // API key is restricted, invalid, or the network/storage failed.
+        // eslint-disable-next-line no-console
+        console.error('[avatar] Cloudinary upload failed:', error);
+      }
       next(
         new AppError(
           502,
           'AVATAR_UPLOAD_FAILED',
-          'We could not save your photo to Cloudinary. Check that the Cloudinary API key has upload permissions, then try again.',
+          'We could not save your photo to Cloudinary. Check that the Cloudinary API key has upload (create) permissions, then try again.',
         ),
       );
       return;

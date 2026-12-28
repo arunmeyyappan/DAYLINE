@@ -410,9 +410,16 @@ NODE_ENV=production npm start
 - Set `JWT_SECRET`, `CLIENT_ORIGIN`, `FRONTEND_URL`, and the required production `SMTP_*` variables in the same Environment tab.
 
 The API fails fast with a clear configuration error if `MONGODB_URI` still points to localhost in production or on Render.
-- For Google Sign-In in production, add `https://<your-domain>/api/auth/google/callback` (matching `GOOGLE_REDIRECT_URI`) to the Google OAuth client's Authorized redirect URIs, and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` on the server.
-- To host the frontend separately on a different site, build with `VITE_API_URL=https://api.example.com/api`, set `SERVE_STATIC=false` on the API, add the frontend origin to `CLIENT_ORIGIN`, and set `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true` so the auth cookie works cross-site.
+- For Google Sign-In in production, add `https://<your-backend-domain>/api/auth/google/callback` (matching `GOOGLE_REDIRECT_URI`) to the Google OAuth client's Authorized redirect URIs, and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` on the server. Do not leave `GOOGLE_REDIRECT_URI=http://localhost:4000/...` in the Render environment.
+- To host the frontend separately on a different site, build with `VITE_API_URL=https://api.example.com/api` (the bare origin `https://api.example.com` is also accepted and gets `/api` appended), set `SERVE_STATIC=false` on the API, add the frontend origin to `CLIENT_ORIGIN`, set `FRONTEND_URL` to the frontend origin, and set `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true` so the auth cookie works cross-site.
 - `npm run seed` is intentionally blocked when `NODE_ENV=production` unless `--force` is passed.
+
+### Deploying the frontend on Vercel
+
+- Import the repository into Vercel with **Root Directory** set to `frontend` (the included `frontend/vercel.json` configures the Vite build and the SPA rewrite so routes such as `/login` and `/settings` do not return Vercel's `404 NOT_FOUND`). A root-level `vercel.json` is also provided if the project is deployed from the repository root.
+- Add `VITE_API_URL=https://<your-backend-domain>/api` in the Vercel project's Environment Variables and **redeploy** — Vite embeds this value at build time. Without it, production requests such as `/api/auth/google` hit the Vercel domain and return `404 NOT_FOUND`.
+- On the backend, set `FRONTEND_URL` and `CLIENT_ORIGIN` to the Vercel production origin (for example `https://dayline.vercel.app`), set `COOKIE_SAMESITE=none` and `COOKIE_SECURE=true`, and set `GOOGLE_REDIRECT_URI=https://<your-backend-domain>/api/auth/google/callback`. Register that exact callback URL in Google Cloud Console.
+- Avatar uploads require a Cloudinary API key with **upload/create** permission (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` set on the backend). A restricted key returns `403 ... missing permissions (actions=["create"])` from Cloudinary, which the API reports as `502 AVATAR_UPLOAD_FAILED`; create an unrestricted key in Cloudinary and update the backend environment.
 
 ### Notes and intentional boundaries
 
