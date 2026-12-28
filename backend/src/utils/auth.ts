@@ -21,6 +21,8 @@ export interface TokenPayload {
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 export const CSRF_COOKIE = 'dayline_csrf';
 export const CSRF_HEADER = 'x-csrf-token';
+/** Response header exposing the CSRF token to allowed cross-origin frontends. */
+export const CSRF_RESPONSE_HEADER = 'X-CSRF-Token';
 
 /** Parses simple durations like `7d`, `12h`, `15m`, `30s` into milliseconds. */
 export function parseDurationMs(value: string): number {

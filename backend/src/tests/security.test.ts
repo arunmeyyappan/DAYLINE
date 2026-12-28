@@ -44,6 +44,8 @@ describe('CSRF protection', () => {
     expect(login.status).toBe(200);
     const csrfToken = readSetCookie(login.headers['set-cookie'], 'dayline_csrf');
     expect(csrfToken).toMatch(/^[a-f0-9]{64}$/);
+    // Cross-origin frontends read the token from this exposed response header.
+    expect(login.headers['x-csrf-token']).toBe(csrfToken);
 
     const blocked = await agent.patch('/api/auth/me').send({ name: 'No CSRF' });
     expect(blocked.status).toBe(403);

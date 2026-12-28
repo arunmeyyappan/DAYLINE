@@ -2,7 +2,13 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env';
 import { AppError } from '../utils/AppError';
-import { CSRF_COOKIE, CSRF_HEADER, extractToken, setCsrfCookie } from '../utils/auth';
+import {
+  CSRF_COOKIE,
+  CSRF_HEADER,
+  CSRF_RESPONSE_HEADER,
+  extractToken,
+  setCsrfCookie,
+} from '../utils/auth';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
@@ -18,10 +24,15 @@ const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 export function issueCsrfToken(req: Request, res: Response): string {
   const existing = req.cookies?.[CSRF_COOKIE];
   if (typeof existing === 'string' && TOKEN_PATTERN.test(existing)) {
+    // Also expose the token as a CORS-readable response header. Split
+    // deployments (e.g. Vercel frontend + Render API) cannot read the backend
+    // cookie via document.cookie, so the client captures this header instead.
+    res.setHeader(CSRF_RESPONSE_HEADER, existing);
     return existing;
   }
   const token = randomBytes(32).toString('hex');
   setCsrfCookie(res, token);
+  res.setHeader(CSRF_RESPONSE_HEADER, token);
   return token;
 }
 

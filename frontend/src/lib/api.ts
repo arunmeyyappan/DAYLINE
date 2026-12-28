@@ -64,6 +64,14 @@ export function getErrorMessage(error: unknown): string {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/**
+ * CSRF token captured from the API's `X-CSRF-Token` response header. This is
+ * required when the frontend and API are on different origins: the frontend
+ * cannot read the API's CSRF cookie via document.cookie, but CORS lets it read
+ * the exposed response header.
+ */
+let csrfTokenFromApi: string | null = null;
+
 function readCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
   for (const part of document.cookie.split(';')) {
@@ -73,6 +81,15 @@ function readCookie(name: string): string | null {
   return null;
 }
 
+function captureCsrfToken(response: Response): void {
+  const token = response.headers.get('X-CSRF-Token');
+  if (token) csrfTokenFromApi = token;
+}
+
+function getCsrfToken(): string | null {
+  return csrfTokenFromApi ?? readCookie('dayline_csrf');
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData;
   const headers: Record<string, string> = { Accept: 'application/json' };
@@ -80,7 +97,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   // Double-submit CSRF token for cookie-authenticated state-changing requests.
   if (!SAFE_METHODS.has(method.toUpperCase())) {
-    const csrfToken = readCookie('dayline_csrf');
+    const csrfToken = getCsrfToken();
     if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
   }
   let response: Response;
@@ -103,6 +120,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       'NETWORK_ERROR',
     );
   }
+  captureCsrfToken(response);
 
   let payload: ApiEnvelope<T> | null = null;
   const text = await response.text();

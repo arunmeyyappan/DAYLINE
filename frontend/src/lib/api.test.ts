@@ -58,4 +58,24 @@ describe('api client CSRF handling', () => {
     const headers = init.headers as Record<string, string>;
     expect(headers['X-CSRF-Token']).toBeUndefined();
   });
+
+  it('captures the CSRF token from the response header for cross-origin deployments', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const url = String(input);
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (url.endsWith('/auth/me')) headers['X-CSRF-Token'] = 'deadbeef123456';
+      return new Response(JSON.stringify({ success: true, data: { ok: true } }), {
+        status: 200,
+        headers,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await api.get('/auth/me');
+    await api.patch('/settings', { theme: 'dark' });
+
+    const init = fetchMock.mock.calls[1][1] as RequestInit;
+    const headers = init.headers as Record<string, string>;
+    expect(headers['X-CSRF-Token']).toBe('deadbeef123456');
+  });
 });
