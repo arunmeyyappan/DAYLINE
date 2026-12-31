@@ -6,13 +6,18 @@ import { getUser, requireAuth } from '../middleware/auth';
 import { AppError } from '../utils/AppError';
 import { sendSuccess } from '../utils/response';
 import { asyncHandler } from '../utils/asyncHandler';
-import { destroyCloudinaryAsset, upload } from '../utils/cloudinaryConfig';
+import { destroyCloudinaryAsset, upload } from '../utils/cloudinaryStorage';
 
 const router = Router();
 
 interface UploadedAvatar {
-  secure_url: string;
-  public_id: string;
+  /** multer-storage-cloudinary@4 exposes secure_url as `path`. */
+  path?: string;
+  /** multer-storage-cloudinary@4 exposes public_id as `filename`. */
+  filename?: string;
+  /** Older/newer storage versions may attach these directly. */
+  secure_url?: string;
+  public_id?: string;
 }
 
 /**
@@ -71,7 +76,9 @@ router.post(
   uploadAvatarField,
   asyncHandler(async (req, res) => {
     const file = req.file as UploadedAvatar | undefined;
-    if (!file?.secure_url || !file.public_id) {
+    const avatarUrl = file?.path ?? file?.secure_url;
+    const avatarPublicId = file?.filename ?? file?.public_id;
+    if (!avatarUrl || !avatarPublicId) {
       throw AppError.badRequest('No image file provided.');
     }
 
@@ -82,12 +89,12 @@ router.post(
     }
 
     const previousPublicId = user.avatarPublicId;
-    user.avatarUrl = file.secure_url;
-    user.avatarPublicId = file.public_id;
+    user.avatarUrl = avatarUrl;
+    user.avatarPublicId = avatarPublicId;
     await user.save();
 
     // Clean up the replaced asset without blocking the response.
-    if (previousPublicId && previousPublicId !== file.public_id) {
+    if (previousPublicId && previousPublicId !== avatarPublicId) {
       void destroyCloudinaryAsset(previousPublicId);
     }
 
