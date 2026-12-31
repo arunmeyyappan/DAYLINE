@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
   Bell,
   BellRing,
-  Camera,
   Check,
   Database,
   Download,
@@ -130,9 +129,6 @@ function SectionCard({ id, icon: Icon, title, description, children, footer, cla
 /* Profile                                                                    */
 /* -------------------------------------------------------------------------- */
 
-const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
-const ALLOWED_AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
 function ProfileSection() {
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
@@ -142,55 +138,6 @@ function ProfileSection() {
   const [timezone, setTimezone] = useState(user?.timezone ?? 'UTC');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const [avatarRemoving, setAvatarRemoving] = useState(false);
-
-  const handleAvatarChosen = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Reset so selecting the same file again still fires onChange.
-    event.target.value = '';
-    if (!file || !user) return;
-
-    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
-      toast.error('Please choose a JPEG, PNG, WebP or GIF image.');
-      return;
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      toast.error('That image is too large. Please choose one under 5 MB.');
-      return;
-    }
-
-    setAvatarUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append('image', file);
-      const result = await api.upload<{ avatarUrl: string | null }>(
-        '/avatar/upload',
-        formData,
-      );
-      setUser({ ...user, avatarUrl: result.avatarUrl });
-      toast.success('Profile photo updated.');
-    } catch (error) {
-      toast.error(getErrorMessage(error));
-    } finally {
-      setAvatarUploading(false);
-    }
-  };
-
-  const handleAvatarRemove = async () => {
-    if (!user?.avatarUrl || avatarRemoving) return;
-    setAvatarRemoving(true);
-    try {
-      await api.delete<{ avatarUrl: null }>('/avatar');
-      setUser({ ...user, avatarUrl: null });
-      toast.success('Profile photo removed.');
-    } catch (error) {
-      toast.error(getErrorMessage(error));
-    } finally {
-      setAvatarRemoving(false);
-    }
-  };
 
   const detected = useMemo(() => detectTimezone(), []);
   const timezoneOptions = useMemo(
@@ -245,59 +192,6 @@ function ProfileSection() {
       description="Your name and timezone. The timezone decides when “today” starts for tasks, streaks and analytics."
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        {/* Profile photo */}
-        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface2/30 p-4">
-          {user?.avatarUrl ? (
-            <img
-              src={user.avatarUrl}
-              alt="Your profile photo"
-              referrerPolicy="no-referrer"
-              className="h-16 w-16 shrink-0 rounded-2xl object-cover ring-1 ring-line"
-            />
-          ) : (
-            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-accent/12 text-[20px] font-semibold text-accent">
-              {user ? user.name.trim().charAt(0).toUpperCase() : '?'}
-            </span>
-          )}
-
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-ink">Profile photo</p>
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
-              JPEG, PNG, WebP or GIF · up to 5 MB. Stored securely via Cloudinary and
-              shown across DAYLINE.
-            </p>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept={ALLOWED_AVATAR_TYPES.join(',')}
-                className="hidden"
-                onChange={(event) => void handleAvatarChosen(event)}
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={avatarUploading}
-                onClick={() => avatarInputRef.current?.click()}
-              >
-                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                {user?.avatarUrl ? 'Change photo' : 'Upload photo'}
-              </Button>
-              {user?.avatarUrl ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  loading={avatarRemoving}
-                  onClick={() => void handleAvatarRemove()}
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Remove
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full name" htmlFor="settings-name" error={errors.name} required>
             <Input

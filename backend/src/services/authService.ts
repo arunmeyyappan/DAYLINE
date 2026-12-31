@@ -15,7 +15,6 @@ import {
   UserSettings,
 } from '../models';
 import { env } from '../config/env';
-import { destroyCloudinaryAsset } from '../utils/cloudinaryConfig';
 import { AppError } from '../utils/AppError';
 import type { LoginInput, RegisterInput } from '../validators/authValidators';
 import { createNotification } from './notificationService';
@@ -38,7 +37,6 @@ export function serialiseUser(user: {
   timezone: string;
   createdAt: Date;
   passwordHash?: string;
-  avatarUrl?: string;
   emailVerified?: boolean;
   googleId?: string;
 }) {
@@ -50,7 +48,6 @@ export function serialiseUser(user: {
     emailVerified: Boolean(user.emailVerified),
     hasPassword: Boolean(user.passwordHash),
     hasGoogle: Boolean(user.googleId),
-    avatarUrl: user.avatarUrl ?? null,
     createdAt: user.createdAt,
   };
 }
@@ -489,10 +486,4 @@ export async function deleteAccount(userId: string, password?: string) {
     AuthAuditLog.deleteMany({ userId }),
   ]);
   await User.deleteOne({ _id: userId });
-
-  // Destroy the user's Cloudinary avatar so no orphaned assets remain.
-  // Best-effort: a failure here must not roll back account deletion.
-  if (user.avatarPublicId) {
-    void destroyCloudinaryAsset(user.avatarPublicId);
-  }
 }

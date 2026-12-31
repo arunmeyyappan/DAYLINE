@@ -11,10 +11,6 @@ export interface IUser extends Document {
   googleId?: string;
   /** Whether the email address has been verified via OTP. */
   emailVerified: boolean;
-  /** Public HTTPS URL of the uploaded profile photo (Cloudinary). */
-  avatarUrl?: string;
-  /** Cloudinary public id used to clean up the asset when replaced or removed. */
-  avatarPublicId?: string;
   timezone: string;
   createdAt: Date;
   updatedAt: Date;
@@ -46,14 +42,6 @@ const userSchema = new Schema<IUser>(
       type: String,
       unique: true,
       sparse: true,
-    },
-    avatarUrl: {
-      type: String,
-      maxlength: 500,
-    },
-    avatarPublicId: {
-      type: String,
-      maxlength: 255,
     },
     timezone: {
       type: String,

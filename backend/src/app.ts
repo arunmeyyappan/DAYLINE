@@ -22,7 +22,7 @@ import settingsRoutes from './routes/settingsRoutes';
 import taskRoutes from './routes/taskRoutes';
 import taskTemplateRoutes from './routes/templateRoutes';
 import habitRoutes from './routes/habitRoutes';
-import avatarRoutes from './routes/avatarRoutes';
+
 import exportRoutes from './routes/exportRoutes';
 import pushRoutes from './routes/pushRoutes';
 
@@ -105,7 +105,7 @@ export function createApp() {
   app.use('/api/projects', projectRoutes);
   app.use('/api/notes', noteRoutes);
   app.use('/api/notifications', notificationRoutes);
-  app.use('/api/avatar', avatarRoutes);
+
   app.use('/api/export', exportRoutes);
   app.use('/api/push', pushRoutes);
 
